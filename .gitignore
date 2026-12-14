@@ -1,0 +1,4 @@
+# Local-only AI tooling: the prompt log and the Claude Code hook that writes it.
+# AI use is disclosed in AI_DISCLOSURE.md.
+AI_PROMPT_LOG.md
+.claude/
