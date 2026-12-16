@@ -68,6 +68,16 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
   - Password change: `currentPassword` as login's `password`; `newPassword` at least 8 characters and at most 4096 UTF-8 bytes, and different from `currentPassword`.
 - Until 2026-12-16 I wrote the code with the AI guiding. From then on, see "How the work is done" at the top.
 
+## Frontend (login step)
+
+- HTTP: `axios`. The shared instance is in `src/modules/common/helpers.ts` (base URL from `VITE_API_URL`, sends cookies); the API calls are in `src/modules/auth/api.ts`.
+- The logged-in user is shared app-wide: `AuthProvider` in `src/context/auth/AuthContext.tsx` (the context object itself is in `src/modules/auth/helpers.ts`), read with `useAuth()`. It is filled from `GET /api/auth/me` when the app loads, and again right after a login.
+- Login (`/login`): on success, `TEMP` users go to `/change-password`, everyone else to `/`. Errors show in the form's error alert. While sending, the form is busy (`FormSubmit`).
+- Change password (`/change-password`): Old, New and Repeat password are always shown. New and Repeat must match (`Passwords do not match`, checked in the browser). Errors show in the form's error alert. On success the user is sent to `/login`, which shows `Password changed. Log in with your new password.`
+- Feed (`/`): one line from `const [isLoggedIn, setIsLoggedIn] = useState(false)`, updated during render from the shared user: `Logged in as <username>` or `Not logged in`.
+- **Deferred:** the `TEMP` banner (every page, warning alert with a `Change password` button). I'm adding a banner component to `@rnine/ninesync` first.
+- Frontend dev server port: `3000` (`vite.config.ts`).
+
 ## Auth
 
 - `@nestjs/authentication`, NestJS's own package.

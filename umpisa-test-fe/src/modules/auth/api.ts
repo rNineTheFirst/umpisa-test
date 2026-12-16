@@ -1,0 +1,43 @@
+import { isAxiosError } from "axios";
+import { api } from "../common/helpers";
+
+export type Role = "USER" | "MODERATOR" | "ADMIN" | "ROOT";
+export type UserStatus = "TEMP" | "NORMAL" | "DELETED";
+
+/** What GET /api/auth/me returns. */
+export interface User {
+  id: number;
+  username: string;
+  role: Role;
+  user_status: UserStatus;
+  f_name: string;
+  m_name: string | null;
+  l_name: string;
+  bio: string | null;
+  is_private: boolean;
+}
+
+/** What POST /api/auth/login returns. */
+export type LoginResult = Pick<User, "id" | "username" | "role" | "user_status">;
+
+/** POST /api/auth/login: sets the session cookie. */
+export async function login(username: string, password: string) {
+  const { data } = await api.post<LoginResult>("/auth/login", { username, password });
+  return data;
+}
+
+/** GET /api/auth/me: the logged-in user, or null when not logged in (401). */
+export async function getMe(): Promise<User | null> {
+  try {
+    const { data } = await api.get<User>("/auth/me");
+    return data;
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 401) return null;
+    throw error;
+  }
+}
+
+/** PATCH /api/account/password: also ends all of the user's sessions. */
+export async function changePassword(currentPassword: string, newPassword: string) {
+  await api.patch("/account/password", { currentPassword, newPassword });
+}
