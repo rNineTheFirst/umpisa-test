@@ -5,9 +5,21 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>umpisa-test-fe</title>
+    <style>
+      /* First-load bar: shown until React replaces #root's contents.
+         Plain CSS, since ninesync isn't loaded yet; colours are ninesync's --r9-accent (light, dark). */
+      .boot-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; }
+      .boot-bar::before {
+        content: ""; position: absolute; top: 0; bottom: 0; width: 30%;
+        background: #2b4d82; animation: boot-bar 1.2s ease-in-out infinite;
+      }
+      @media (prefers-color-scheme: dark) { .boot-bar::before { background: #a2c4f6; } }
+      @keyframes boot-bar { from { left: -30%; } to { left: 100%; } }
+      @media (prefers-reduced-motion: reduce) { .boot-bar::before { animation: none; left: 0; width: 100%; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot-bar" role="progressbar" aria-label="Loading"></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

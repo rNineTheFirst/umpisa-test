@@ -33,6 +33,13 @@ export class AuthController {
     };
   }
 
+  /** POST /api/auth/logout: ends this browser's session and clears its cookie. */
+  @Post('logout')
+  @HttpCode(204)
+  async logout() {
+    await this.signInService.signOut();
+  }
+
   /** GET /api/auth/me */
   @Get('me')
   me(@CurrentUser() user: AuthUser) {

@@ -5,6 +5,7 @@ import { AuthContext } from "../../modules/auth/helpers";
 /** Holds the logged-in user for the whole app, read from GET /api/auth/me on load. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [checked, setChecked] = useState(false);
 
   const refreshUser = async () => {
     const me = await getMe();
@@ -15,11 +16,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     getMe()
       .then(setUser)
-      .catch(() => setUser(null));
+      .catch(() => setUser(null))
+      .finally(() => setChecked(true));
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, refreshUser, clearUser: () => setUser(null) }}>
+    <AuthContext.Provider value={{ user, checked, refreshUser, clearUser: () => setUser(null) }}>
       {children}
     </AuthContext.Provider>
   );

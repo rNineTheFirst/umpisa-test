@@ -37,6 +37,11 @@ export async function getMe(): Promise<User | null> {
   }
 }
 
+/** POST /api/auth/logout: ends this browser's session. */
+export async function logout() {
+  await api.post("/auth/logout");
+}
+
 /** PATCH /api/account/password: also ends all of the user's sessions. */
 export async function changePassword(currentPassword: string, newPassword: string) {
   await api.patch("/account/password", { currentPassword, newPassword });

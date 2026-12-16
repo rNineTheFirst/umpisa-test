@@ -6,6 +6,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - The AI asks only a few questions at a time, in an order where each leads on from the last.
 - When a question has choices, the AI lists them.
 - When a milestone is reached, the AI tells me, and I decide whether to commit or skip.
+- Order of the next screens (decided 2026-12-17): Profile, then Settings, then the Feed last (I expect it to be the most complicated).
 
 ---
 
@@ -40,7 +41,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | `PATCH` | `/api/account/password` | Logged in, including `TEMP` users | `{ currentPassword, newPassword }` | `204`; hashes and saves the new password, sets `user_status` to `NORMAL`, ends all of the user's sessions (`signInService.signOutEverywhere(userId)`) |
 
 - Order of work: the HTTP requests first, then models if needed.
-- First step (login): `POST /api/auth/login`, `GET /api/auth/me` and `PATCH /api/account/password`. Logout comes later.
+- First step (login): `POST /api/auth/login`, `GET /api/auth/me` and `PATCH /api/account/password`. `POST /api/auth/logout` was added with the navigation.
 - Ports: frontend `3000`, backend `3001` (`API_PORT` in `umpisa-test-be/.env`).
 - Env variable names are grouped by prefix: `DB_` for the database (including the tunnel and the Root script), `API_` for the backend server, and `VITE_` (required by Vite) for the frontend.
   - Backend: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET`, `DB_ROOT_TEMP_PASSWORD`, `API_PORT`, `API_FE_ORIGIN`.
@@ -75,7 +76,24 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - Login (`/login`): on success, `TEMP` users go to `/change-password`, everyone else to `/`. Errors show in the form's error alert. While sending, the form is busy (`FormSubmit`).
 - Change password (`/change-password`): Old, New and Repeat password are always shown. New and Repeat must match (`Passwords do not match`, checked in the browser). Errors show in the form's error alert. On success the user is sent to `/login`, which shows `Password changed. Log in with your new password.`
 - Feed (`/`): one line from `const [isLoggedIn, setIsLoggedIn] = useState(false)`, updated during render from the shared user: `Logged in as <username>` or `Not logged in`.
-- **Deferred:** the `TEMP` banner (every page, warning alert with a `Change password` button). I'm adding a banner component to `@rnine/ninesync` first.
+- `TEMP` banner: `src/components/TempBanner/TempBanner.tsx`, ninesync `Banner` (tone warning, title `You are using a temporary password`, action `Change password` to `/change-password`).
+- Navigation: `src/components/AppNav/AppNav.tsx`, a layout route around `/`, `/profile` and `/settings` (not `/login` or `/change-password`).
+  - Laid out after rnine.dev, not with `AppShell` (I don't want a collapsing menu): the `Wordmark` "Genesees" (a word play on Genesis and Sees) fixed in the top-left corner; the menu fixed in place, in a centred group with the page to its right. Below 900px (ninesync's md breakpoint) the menu sits above the page.
+  - ninesync `MenuRail` + `Divider` + a second `MenuRail`. Logged in: Feed, Profile, Settings | Log out. Logged out: Feed | Log in.
+  - A `Divider` between Feed and Profile/Settings. Profile, Settings and that divider slide up under Feed on log out and back down on log in (custom CSS in `AppNav.scss`; ninesync has no animation for this). They are a separate `MenuRail`, so they're numbered 01, 02.
+- Login button while sending: `Logging in...`.
+  - Log out calls `POST /api/auth/logout`, clears the shared user and goes to `/`. If it fails, a danger `Alert` with the error shows above the page.
+- `/profile` and `/settings` are one-line placeholder pages for now.
+- A logged-in user who opens `/login` is redirected to `/`. `/login` waits for the first `GET /api/auth/me` (a ninesync `Skeleton` meanwhile), so the form doesn't flash before the redirect.
+- `/profile` and `/settings` are guarded by `src/components/RequireAuth/RequireAuth.tsx` (a layout route inside `AppNav`): logged-out users are redirected to `/`. It also waits for the first `/me`, with a `Skeleton`.
+- Loading indicators:
+  - First page load: a thin animated bar across the top of the window, in plain CSS in `index.html`, until React replaces it.
+  - First `GET /api/auth/me`: the menu column and the page area show a ninesync `Skeleton` until it answers (no logged-out menu shown first).
+  - Log out: an indeterminate ninesync `Progress` labelled `Logging out`, under the menu, while the request runs.
+- The `TEMP` banner sits at the top of the page area, to the right of the menu (inside `AppNav`), not above the whole app.
+- `dompurify`: `@rnine/core` 0.9.0 pins 3.2.6, which has advisories. Fixed both ways: an npm `overrides` entry in `umpisa-test-fe/package.json` forces 3.5.1 now; I'll also update it in `@rnine/core` and drop the override after that release.
+- The login card has a `Divider` after its title.
+- `@rnine/ninesync` 0.9.0 (adds `Banner` and `Divider`).
 - Frontend dev server port: `3000` (`vite.config.ts`).
 
 ## Auth
@@ -101,6 +119,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - `user_status` values: `TEMP` (temporary password not changed yet, the default), `NORMAL`, `DELETED`.
 - Users are never deleted from the table. A deleted account has `user_status` = `DELETED` and can't log in.
 - The tables are created by `umpisa-test-be/db/schema.sql`, run by hand. It uses `CREATE TABLE IF NOT EXISTS`, so running it again keeps existing tables and data.
+  - First run (2026-12-16): done by the AI at my request. Root was created then with `npm run db:root`, using a random temporary password the AI generated into `.env`.
 
 Schema (types drafted by the AI, approved by me):
 
@@ -249,6 +268,7 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
 
 ## Nice-to-haves (after the base app)
 
+- Mobile: the menu at the bottom of the screen, like rnine.dev.
 - Sign-up, with each new account approved by an Admin. Admins can also create accounts themselves.
 - Threaded comments
 - WYSIWYG editor

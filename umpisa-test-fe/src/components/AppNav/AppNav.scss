@@ -1,0 +1,92 @@
+// Layout after rnine.dev. Spacing and widths come from ninesync's tokens;
+// 900px is ninesync's md breakpoint ($breakpoints in _variables.scss).
+$menu-width: 240px;
+
+.ump-brand {
+  position: fixed;
+  top: var(--r9-space-4);
+  left: var(--r9-space-4);
+}
+
+// The menu and the page as one centred group.
+.ump-shell {
+  display: grid;
+  grid-template-columns: $menu-width minmax(0, 1fr);
+  gap: var(--r9-space-8);
+  max-width: var(--r9-container-max);
+  margin-inline: auto;
+  padding: var(--r9-space-16) var(--r9-container-gutter);
+}
+
+// Fixed with no offsets: it stays where the grid puts it while the page scrolls.
+// The column above keeps its width, since a fixed element leaves the flow.
+.ump-shell__menu {
+  position: fixed;
+  width: $menu-width;
+}
+
+// Profile and Settings (with the divider above them): hidden by sliding up under Feed (logged out), shown by
+// sliding back down (logged in). The outer grid row animates the height from 0
+// to the content's; the inner part moves up out of view behind its clip.
+// 260ms, the duration of ninesync's Glide.
+.ump-nav-user {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden; // the clip the inner part slides behind
+  opacity: 0;
+  transition:
+    grid-template-rows 260ms ease,
+    opacity 260ms ease;
+}
+
+// The grid item itself has no padding, so it can shrink to 0 when hidden
+// (an element can't be shorter than its own padding).
+.ump-nav-user__inner {
+  min-height: 0;
+  transform: translateY(-100%);
+  transition: transform 260ms ease;
+}
+
+// The space above the divider, equal to the Stack gap below it. Inside the
+// clipped part, so it's hidden along with the divider.
+.ump-nav-user__content {
+  padding-top: var(--r9-space-4);
+}
+
+.ump-nav-user--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+
+  .ump-nav-user__inner {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ump-nav-user,
+  .ump-nav-user__inner {
+    transition: none;
+  }
+}
+
+.ump-shell__page {
+  min-width: 0;
+}
+
+// Narrow screens: the menu above the page, scrolling with it.
+@media (width <= 899.98px) {
+  .ump-brand {
+    position: static;
+    padding: var(--r9-space-4) var(--r9-container-gutter) 0;
+  }
+
+  .ump-shell {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: var(--r9-space-6);
+  }
+
+  .ump-shell__menu {
+    position: static;
+    width: auto;
+  }
+}

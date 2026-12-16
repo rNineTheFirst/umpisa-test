@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@rnine/ninesync": "^0.7.0",
+    "@rnine/ninesync": "^0.9.0",
     "axios": "^1.22.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -37,5 +37,10 @@
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true
+  },
+  "overrides": {
+    "@rnine/core": {
+      "dompurify": "3.5.1"
+    }
   }
 }

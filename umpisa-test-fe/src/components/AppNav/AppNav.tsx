@@ -1,0 +1,117 @@
+import { useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router";
+import { Alert, Divider, MenuRail, Progress, Skeleton, Stack, Wordmark } from "@rnine/ninesync";
+import { useAuth } from "../../context/auth/useAuth";
+import { logout } from "../../modules/auth/api";
+import { getErrorMessage } from "../../modules/common/helpers";
+import TempBanner from "../TempBanner/TempBanner";
+import "./AppNav.scss";
+
+/** Where each nav item goes. */
+const PATHS: Record<string, string> = {
+  feed: "/",
+  profile: "/profile",
+  settings: "/settings",
+  login: "/login",
+};
+
+/**
+ * The app's layout for the main pages, after rnine.dev: the wordmark fixed in
+ * the top-left corner, and a centred group of a fixed menu and the page.
+ * Logged in: Feed, Profile, Settings, a divider, Log out.
+ * Logged out: Feed, a divider, Log in. Profile and Settings, with the divider
+ * above them, slide up under Feed on log out and back down on log in.
+ * Below 900px (ninesync's md breakpoint) the menu sits above the page.
+ */
+const AppNav = () => {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { user, checked, clearUser } = useAuth();
+  const [error, setError] = useState<string>();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const feedItems = [{ key: "feed", label: "Feed" }];
+  // Always rendered, so they can slide up under Feed on log out and back down on log in.
+  const userItems = [
+    { key: "profile", label: "Profile" },
+    { key: "settings", label: "Settings" },
+  ];
+  const endItems = user ? [{ key: "logout", label: "Log out" }] : [{ key: "login", label: "Log in" }];
+  const activeKey = Object.keys(PATHS).find((key) => PATHS[key] === pathname) ?? null;
+
+  const handleSelect = async (key: string) => {
+    if (key !== "logout") {
+      navigate(PATHS[key]);
+      return;
+    }
+    if (loggingOut) return;
+    setError(undefined);
+    setLoggingOut(true);
+    try {
+      await logout();
+      clearUser();
+      navigate("/");
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="ump-brand">
+        <Wordmark>Genesees</Wordmark>
+      </div>
+      <div className="ump-shell">
+        <div className="ump-shell__nav">
+          <Stack className="ump-shell__menu">
+            {checked ? (
+              <>
+                {/* Feed and the sliding part share one Stack child, so the hidden part adds no gap. */}
+                <div>
+                  <MenuRail items={feedItems} activeKey={activeKey} onSelect={handleSelect} label="Main" />
+                  <div
+                    className={`ump-nav-user${user ? " ump-nav-user--open" : ""}`}
+                    aria-hidden={!user}
+                    inert={!user}
+                  >
+                    <div className="ump-nav-user__inner">
+                      <Stack className="ump-nav-user__content">
+                        <Divider />
+                        <MenuRail items={userItems} activeKey={activeKey} onSelect={handleSelect} label="Your pages" />
+                      </Stack>
+                    </div>
+                  </div>
+                </div>
+                <Divider />
+                <MenuRail items={endItems} activeKey={activeKey} onSelect={handleSelect} label="Account" />
+                {loggingOut && <Progress label="Logging out" />}
+              </>
+            ) : (
+              // Not known yet whether someone is logged in: don't show the logged-out menu first.
+              <div aria-busy="true">
+                <Skeleton />
+              </div>
+            )}
+          </Stack>
+        </div>
+        <main className="ump-shell__page">
+          {checked ? (
+            <>
+              <TempBanner />
+              {error && <Alert tone="danger" title={error} onDismiss={() => setError(undefined)} />}
+              <Outlet />
+            </>
+          ) : (
+            <div aria-busy="true">
+              <Skeleton />
+            </div>
+          )}
+        </main>
+      </div>
+    </>
+  );
+};
+
+export default AppNav;
