@@ -2,6 +2,11 @@
 
 Decisions made so far for the exam app. Items marked **Deferred** are not decided yet.
 
+**How the work is done (from 2026-12-16):** feature by feature, following this plan. The AI writes the code for each feature and asks me for every decision; it doesn't decide anything itself. I switched to this because there is little time compared with the size of the project.
+- The AI asks only a few questions at a time, in an order where each leads on from the last.
+- When a question has choices, the AI lists them.
+- When a milestone is reached, the AI tells me, and I decide whether to commit or skip.
+
 ---
 
 ## The app
@@ -14,14 +19,87 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | Part | Decision |
 |------|----------|
 | Frontend | React + Vite + TypeScript (`umpisa-test-fe`) |
+| UI components | `@rnine/ninesync` (my own library), minimal extra styling. Shared components not in it go in `src/components` |
+| Routing | React Router, declarative mode |
 | Backend | NestJS + TypeScript (`umpisa-test-be`) |
-| Database | MySQL |
+| Database | MySQL 8.4, hosted on my server (see Database) |
 | Tests | Vitest in both apps |
-| Containers | Three: frontend, backend, database |
+| Containers | Frontend and backend only. The database is not run in Docker. |
 
-**If graders don't use Docker:** the database runs on my own server, with a small part of the server open just for it. The frontend and backend can run with or without Docker.
+- **MySQL client library:** `mysql2`.
 
-**Deferred:** which MySQL client library the backend uses.
+## API
+
+- Separate endpoints for account actions (changed from a single `/api/account` endpoint, which would get hard to manage).
+
+| Method | Path | Who can call it | Sends | Returns |
+|---|---|---|---|---|
+| `POST` | `/api/auth/login` | Anyone (`@Public()`) | `{ username, password }` | `200` + session cookie, `{ id, username, role, user_status }`; `401` on a wrong username or password, and the same `401` for a `deleted` user |
+| `POST` | `/api/auth/logout` | Logged in | nothing | `204`; ends this browser's session (`signInService.signOut()`) |
+| `GET` | `/api/auth/me` | Logged in, including `temp` users | nothing | `{ id, username, role, user_status, f_name, m_name, l_name, bio, is_private }`; `401` if not logged in |
+| `PATCH` | `/api/account/password` | Logged in, including `temp` users | `{ currentPassword, newPassword }` | `204`; hashes and saves the new password, sets `user_status` to `normal`, ends all of the user's sessions (`signInService.signOutEverywhere(userId)`) |
+
+- Order of work: the HTTP requests first, then models if needed.
+- First step (login): `POST /api/auth/login`, `GET /api/auth/me` and `PATCH /api/account/password`. Logout comes later.
+- Ports: frontend `3000`, backend `3001`.
+- NestJS modules: `DatabaseModule` (mysql2 connection), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`).
+- The API loads `.env` with `@nestjs/config`.
+- Session lifetimes: the `@nestjs/authentication` defaults (7 days absolute, 1 day idle).
+- The frontend reaches the API through CORS:
+  - The frontend gets the API's URL from a `VITE_` variable in `umpisa-test-fe/.env` (with an `umpisa-test-fe/.env.sample` in the repo).
+  - The API gets the frontend's origin from a variable in `umpisa-test-be/.env` (also in `.env.sample`). It's used for CORS, `session.trustedOrigins` and CSRF protection.
+- CSRF protection is on: `app.enableCsrfProtection()` with the frontend's origin as a trusted origin.
+- Request bodies are validated with Nest's `ValidationPipe` and DTO classes (`class-validator`, `class-transformer`).
+- Until 2026-12-16 I wrote the code with the AI guiding. From then on, see "How the work is done" at the top.
+
+## Auth
+
+- `@nestjs/authentication`, NestJS's own package.
+- Passwords are hashed with its `PasswordHasher` (scrypt).
+- Logged-in users are tracked with sessions (a session cookie). Sessions are stored in MySQL.
+- A user who still has to change their password has `user_status` = `temp` (see Roles) and is shown a banner asking them to change it.
+- Users table columns: `id`, `username`, `password` (a one-way hash, not encryption), `role_level`, `user_status`, `l_name`, `f_name`, `m_name`, `bio`, `profile_media`, `is_private`.
+
+## Database
+
+- Hosted on my server. The app connects to it there throughout development and for grading; there's no Docker database.
+- Name: `umpisa`. The app connects as the MySQL account `umpisa`, which has all privileges on the `umpisa` database only.
+- Reached through a Cloudflare tunnel: `npm run db:tunnel` in `umpisa-test-be` (`scripts/db-tunnel.ts`) opens `127.0.0.1:3307` → `db.rnine.dev`. It uses the `cloudflared` npm package, which downloads the `cloudflared` program on first run. It needs `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in `.env`.
+- `npm run dev` runs the tunnel and the API together.
+- The real `.env` (credentials) is not in the repo. It is sent to graders over a secure, private channel. A sample env file with the variable names is in the repo.
+- `role_level` values: `0` User, `5` Moderator, `10` Admin, `15` Root.
+- `user_status` values: `temp` (temporary password not changed yet), `normal`, `deleted`.
+- Users are never deleted from the table. A deleted account has `user_status` = `deleted` and can't log in.
+- The tables are created by `umpisa-test-be/db/schema.sql`, run by hand. It uses `CREATE TABLE IF NOT EXISTS`, so running it again keeps existing tables and data.
+
+Schema (types drafted by the AI, approved by me):
+
+```sql
+users
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY
+  username      VARCHAR(50)  NOT NULL UNIQUE
+  password      VARCHAR(255) NOT NULL        -- scrypt hash string
+  role_level    TINYINT UNSIGNED NOT NULL
+  user_status   ENUM('temp','normal','deleted') NOT NULL DEFAULT 'temp'
+  f_name        VARCHAR(100) NOT NULL
+  m_name        VARCHAR(100) NULL
+  l_name        VARCHAR(100) NOT NULL
+  bio           TEXT NULL
+  profile_media MEDIUMBLOB NULL
+  is_private    BOOLEAN NOT NULL DEFAULT FALSE
+
+sessions                                     -- shape from @nestjs/authentication's SessionRecord
+  id             VARCHAR(43) PRIMARY KEY     -- base64url SHA-256 of the cookie token
+  user_id        INT UNSIGNED NOT NULL  → users.id
+  created_at     DATETIME(3) NOT NULL
+  expires_at     DATETIME(3) NOT NULL
+  last_active_at DATETIME(3) NOT NULL
+  mfa            ENUM('pending','verified') NULL
+  metadata       JSON NULL
+                                             -- user_id: ON DELETE RESTRICT
+```
+
+The package types user IDs as strings (`userId: string`), so the backend converts to and from the numeric `users.id`.
 
 ## Testing
 
@@ -33,23 +111,36 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 
 ## Accounts
 
-- People create their own account (sign-up is part of the base app).
-- A backend script creates the root admin account.
+- People log in with a **username**.
+- A backend script creates the root admin account. Root's username and names are written in the script; its temporary password comes from `.env`.
+  - Run with `npm run db:root` (`umpisa-test-be/scripts/db-root.ts`).
+  - Root: username `root`, `f_name` Admin, `l_name` Root, `role_level` 15, `user_status` `temp`.
+  - Password from `ROOT_TEMP_PASSWORD` in `.env`.
+  - If `root` already exists, the script asks for confirmation: yes resets the password from `.env`, sets `user_status` back to `temp` and ends all of root's sessions; anything else stops with nothing changed.
+- Other accounts are created by hand with MySQL queries.
+- On first login, the user must change their password. This includes Root.
+  - Until it's changed, the account's `user_status` is `temp`, and a banner asks the user to change their temporary password.
+  - The change happens at `/change-password`.
+  - Once the password is changed, `user_status` becomes `normal`. The account's role stays as it was.
+  - After changing it, the user goes back to `/login` to log in.
+- Sign-up is not part of the base app (see Nice-to-haves).
 
 ## Roles
 
 Order, highest first: **Root → Admin → Moderator → User**. Each role has every permission of the roles below it.
 
-| Permission | User | Moderator | Admin | Root |
-|---|:-:|:-:|:-:|:-:|
-| Create, read, edit, delete **own** posts, comments, reactions | ✓ | ✓ | ✓ | ✓ |
-| Read others' posts, comments, reactions | ✓ | ✓ | ✓ | ✓ |
-| Delete others' posts, comments, reactions (not Admin's or Root's) | | ✓ | ✓ | ✓ |
-| Delete Admins' posts, comments, reactions | | | ✓ | ✓ |
-| Delete Root's posts, comments, reactions | | | | ✓ (own only) |
-| Change roles below Admin | | | ✓ | ✓ |
-| Change an Admin's role | | | | ✓ |
-| Promote someone to Admin | | | | ✓ |
+**`temp` accounts** (`user_status` = `temp`: a temporary password not yet changed), whatever their role, have only the permissions in the `temp` column below. That's like a public (logged-out) user, but with an account: they can browse, but can't create posts, comments or reactions. `user_status` is not a role.
+
+| Permission | `temp` | User | Moderator | Admin | Root |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Create, read, edit, delete **own** posts, comments, reactions | | ✓ | ✓ | ✓ | ✓ |
+| Read others' posts, comments, reactions | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Delete others' posts, comments, reactions (not Admin's or Root's) | | | ✓ | ✓ | ✓ |
+| Delete Admins' posts, comments, reactions | | | | ✓ | ✓ |
+| Delete Root's posts, comments, reactions | | | | | ✓ (own only) |
+| Change roles below Admin | | | | ✓ | ✓ |
+| Change an Admin's role | | | | | ✓ |
+| Promote someone to Admin | | | | | ✓ |
 
 Rules:
 - Nobody can edit someone else's post, comment or reaction. Users edit their own only.
@@ -80,7 +171,7 @@ Rules:
 
 ## Screens
 
-Login and sign-up come in addition to these.
+Login comes in addition to these. It's a route at `/login` that users go to; logged-out users are not redirected to it.
 
 ### 1. Feed
 - Sorted by **newest** or **trending**.
@@ -124,8 +215,8 @@ Login and sign-up come in addition to these.
 
 ## Nice-to-haves (after the base app)
 
+- Sign-up, with each new account approved by an Admin. Admins can also create accounts themselves.
 - Threaded comments
-- Account creation with a temporary password the user must change
 - WYSIWYG editor
 - More reactions, up to all the basic emojis
 - Narrower moderator roles (posts-only, comments-only, reactions-only) that a general Moderator manages
