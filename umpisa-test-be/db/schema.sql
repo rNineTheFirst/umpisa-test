@@ -1,18 +1,32 @@
--- Creates the app's tables in the umpisa database.
--- Run by hand. Safe to run again: existing tables and their data are kept.
+-- Creates the app's tables in the umpisa database, and the starting roles.
+-- Run by hand. Safe to run again: existing tables, data and role levels are kept.
+
+-- Each role's level decides who outranks whom. Levels can be changed; two roles can't share one.
+CREATE TABLE IF NOT EXISTS roles (
+  role  ENUM('USER', 'MODERATOR', 'ADMIN', 'ROOT') PRIMARY KEY,
+  level TINYINT UNSIGNED NOT NULL UNIQUE
+);
+
+-- Starting levels. Rows that already exist are skipped, so changed levels are kept.
+INSERT IGNORE INTO roles (role, level) VALUES
+  ('USER', 0),
+  ('MODERATOR', 5),
+  ('ADMIN', 10),
+  ('ROOT', 15);
 
 CREATE TABLE IF NOT EXISTS users (
   id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username      VARCHAR(50)  NOT NULL UNIQUE,
   password      VARCHAR(255) NOT NULL,          -- scrypt hash string from PasswordHasher
-  role_level    TINYINT UNSIGNED NOT NULL,      -- 0 User, 5 Moderator, 10 Admin, 15 Root
-  user_status   ENUM('temp', 'normal', 'deleted') NOT NULL DEFAULT 'temp',
+  role          ENUM('USER', 'MODERATOR', 'ADMIN', 'ROOT') NOT NULL DEFAULT 'USER',
+  user_status   ENUM('TEMP', 'NORMAL', 'DELETED') NOT NULL DEFAULT 'TEMP',
   f_name        VARCHAR(100) NOT NULL,
   m_name        VARCHAR(100) NULL,
   l_name        VARCHAR(100) NOT NULL,
   bio           TEXT NULL,
   profile_media MEDIUMBLOB NULL,
-  is_private    BOOLEAN NOT NULL DEFAULT FALSE
+  is_private    BOOLEAN NOT NULL DEFAULT FALSE,
+  CONSTRAINT fk_users_role FOREIGN KEY (role) REFERENCES roles (role) ON DELETE RESTRICT
 );
 
 -- Shape from @nestjs/authentication's SessionRecord.

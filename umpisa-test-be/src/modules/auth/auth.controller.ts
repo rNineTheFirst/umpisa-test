@@ -1,0 +1,51 @@
+import { Body, Controller, Get, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
+import { CurrentUser, PasswordHasher, Public, SignInService } from '@nestjs/authentication';
+import type { AuthUser } from './auth-user.js';
+import { LoginDto } from './dto/login.dto.js';
+import { UsersRepository } from './users.repository.js';
+
+@Controller('auth')
+export class AuthController {
+  constructor(
+    private readonly users: UsersRepository,
+    private readonly passwordHasher: PasswordHasher,
+    private readonly signInService: SignInService,
+  ) {}
+
+  /** POST /api/auth/login */
+  @Public()
+  @Post('login')
+  @HttpCode(200)
+  async login(@Body() body: LoginDto) {
+    const found = await this.users.findCredentialsByUsername(body.username);
+    // verify() also runs for an unknown username, so the response time doesn't reveal which exist.
+    const valid = await this.passwordHasher.verify(body.password, found?.password);
+    if (!valid || !found || found.user_status === 'DELETED') {
+      throw new UnauthorizedException('Invalid username or password');
+    }
+
+    await this.signInService.signIn(String(found.id), { method: 'password' });
+    return {
+      id: found.id,
+      username: found.username,
+      role: found.role,
+      user_status: found.user_status,
+    };
+  }
+
+  /** GET /api/auth/me */
+  @Get('me')
+  me(@CurrentUser() user: AuthUser) {
+    return {
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      user_status: user.user_status,
+      f_name: user.f_name,
+      m_name: user.m_name,
+      l_name: user.l_name,
+      bio: user.bio,
+      is_private: user.is_private,
+    };
+  }
+}

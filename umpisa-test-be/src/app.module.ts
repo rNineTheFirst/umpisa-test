@@ -1,10 +1,23 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { AccountModule } from './modules/account/account.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { DatabaseModule } from './modules/database/database.module.js';
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }), // loads .env
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        // Session lifetimes stay at the package defaults (7 days absolute, 1 day idle).
+        session: { trustedOrigins: [config.getOrThrow<string>('API_FE_ORIGIN')] },
+      }),
+    }),
+    DatabaseModule,
+    AuthModule,
+    AccountModule,
+  ],
 })
 export class AppModule {}

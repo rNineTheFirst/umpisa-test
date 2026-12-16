@@ -133,7 +133,7 @@ cd umpisa-test-fe
 
 | Variable | App | Default | Description |
 |----------|-----|---------|-------------|
-| `PORT`   | API | `3000`  | Port the API listens on |
+| `API_PORT` | API | `3001` | Port the API listens on |
 | <!-- TODO --> | | | |
 
 ---

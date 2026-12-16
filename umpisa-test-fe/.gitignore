@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local env file (umpisa-test-fe/.env.sample is committed)
+.env

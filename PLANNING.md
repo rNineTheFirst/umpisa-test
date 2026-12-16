@@ -34,22 +34,38 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 
 | Method | Path | Who can call it | Sends | Returns |
 |---|---|---|---|---|
-| `POST` | `/api/auth/login` | Anyone (`@Public()`) | `{ username, password }` | `200` + session cookie, `{ id, username, role, user_status }`; `401` on a wrong username or password, and the same `401` for a `deleted` user |
+| `POST` | `/api/auth/login` | Anyone (`@Public()`) | `{ username, password }` | `200` + session cookie, `{ id, username, role, user_status }`; `401` on a wrong username or password, and the same `401` for a `DELETED` user |
 | `POST` | `/api/auth/logout` | Logged in | nothing | `204`; ends this browser's session (`signInService.signOut()`) |
-| `GET` | `/api/auth/me` | Logged in, including `temp` users | nothing | `{ id, username, role, user_status, f_name, m_name, l_name, bio, is_private }`; `401` if not logged in |
-| `PATCH` | `/api/account/password` | Logged in, including `temp` users | `{ currentPassword, newPassword }` | `204`; hashes and saves the new password, sets `user_status` to `normal`, ends all of the user's sessions (`signInService.signOutEverywhere(userId)`) |
+| `GET` | `/api/auth/me` | Logged in, including `TEMP` users | nothing | `{ id, username, role, user_status, f_name, m_name, l_name, bio, is_private }`; `401` if not logged in |
+| `PATCH` | `/api/account/password` | Logged in, including `TEMP` users | `{ currentPassword, newPassword }` | `204`; hashes and saves the new password, sets `user_status` to `NORMAL`, ends all of the user's sessions (`signInService.signOutEverywhere(userId)`) |
 
 - Order of work: the HTTP requests first, then models if needed.
 - First step (login): `POST /api/auth/login`, `GET /api/auth/me` and `PATCH /api/account/password`. Logout comes later.
-- Ports: frontend `3000`, backend `3001`.
-- NestJS modules: `DatabaseModule` (mysql2 connection), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`).
+- Ports: frontend `3000`, backend `3001` (`API_PORT` in `umpisa-test-be/.env`).
+- Env variable names are grouped by prefix: `DB_` for the database (including the tunnel and the Root script), `API_` for the backend server, and `VITE_` (required by Vite) for the frontend.
+  - Backend: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET`, `DB_ROOT_TEMP_PASSWORD`, `API_PORT`, `API_FE_ORIGIN`.
+  - Frontend: `VITE_API_URL`.
+- NestJS modules: `DatabaseModule` (mysql2 connection pool), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`).
 - The API loads `.env` with `@nestjs/config`.
 - Session lifetimes: the `@nestjs/authentication` defaults (7 days absolute, 1 day idle).
 - The frontend reaches the API through CORS:
-  - The frontend gets the API's URL from a `VITE_` variable in `umpisa-test-fe/.env` (with an `umpisa-test-fe/.env.sample` in the repo).
-  - The API gets the frontend's origin from a variable in `umpisa-test-be/.env` (also in `.env.sample`). It's used for CORS, `session.trustedOrigins` and CSRF protection.
+  - The frontend gets the API's URL from `VITE_API_URL` in `umpisa-test-fe/.env` (with an `umpisa-test-fe/.env.sample` in the repo).
+  - The API gets the frontend's origin from `API_FE_ORIGIN` in `umpisa-test-be/.env` (also in `.env.sample`). It's used for CORS, `session.trustedOrigins` and CSRF protection.
 - CSRF protection is on: `app.enableCsrfProtection()` with the frontend's origin as a trusted origin.
-- Request bodies are validated with Nest's `ValidationPipe` and DTO classes (`class-validator`, `class-transformer`).
+- Request bodies are validated with Nest's `ValidationPipe` and DTO classes (`class-validator`, `class-transformer`), with `whitelist` and `forbidNonWhitelisted` on and `transform` off.
+- Routes get `/api` from `app.setGlobalPrefix('api')`; controllers use `@Controller('auth')` and `@Controller('account')`.
+- Module folders: `src/modules/<module>` (`database`, `auth`, `account`). The starter sample (`AppController`, `AppService`, their spec and the e2e test) is removed.
+- Responses and errors:
+  - `role` in responses is the role name only (`ROOT`, …). `is_private` is sent as `true`/`false`.
+  - Login: `401` with `Invalid username or password` for a wrong username, a wrong password, or a `DELETED` user.
+  - Password change: `403` with `Current password is incorrect` (checked first), then `400` with `New password must be different from the current password`.
+  - A new password that is too long once normalised: `400` with `New password is too long`.
+- A `DELETED` user's existing session ends on their next request.
+- Expired sessions are deleted each time a new session is created (in the MySQL session store's `createSession`).
+- `npm test` and `npm run test:e2e` fail with "No test files found" until tests are written; left that way on purpose.
+- Field rules:
+  - Login: `username` a non-empty string, at most 50 characters; `password` a non-empty string, at most 4096 UTF-8 bytes (`PasswordHasher`'s limit).
+  - Password change: `currentPassword` as login's `password`; `newPassword` at least 8 characters and at most 4096 UTF-8 bytes, and different from `currentPassword`.
 - Until 2026-12-16 I wrote the code with the AI guiding. From then on, see "How the work is done" at the top.
 
 ## Auth
@@ -57,30 +73,38 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - `@nestjs/authentication`, NestJS's own package.
 - Passwords are hashed with its `PasswordHasher` (scrypt).
 - Logged-in users are tracked with sessions (a session cookie). Sessions are stored in MySQL.
-- A user who still has to change their password has `user_status` = `temp` (see Roles) and is shown a banner asking them to change it.
-- Users table columns: `id`, `username`, `password` (a one-way hash, not encryption), `role_level`, `user_status`, `l_name`, `f_name`, `m_name`, `bio`, `profile_media`, `is_private`.
+- A user who still has to change their password has `user_status` = `TEMP` (see Roles) and is shown a banner asking them to change it.
+- Users table columns: `id`, `username`, `password` (a one-way hash, not encryption), `role`, `user_status`, `l_name`, `f_name`, `m_name`, `bio`, `profile_media`, `is_private`.
 
 ## Database
 
 - Hosted on my server. The app connects to it there throughout development and for grading; there's no Docker database.
 - Name: `umpisa`. The app connects as the MySQL account `umpisa`, which has all privileges on the `umpisa` database only.
-- Reached through a Cloudflare tunnel: `npm run db:tunnel` in `umpisa-test-be` (`scripts/db-tunnel.ts`) opens `127.0.0.1:3307` → `db.rnine.dev`. It uses the `cloudflared` npm package, which downloads the `cloudflared` program on first run. It needs `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in `.env`.
+- Reached through a Cloudflare tunnel: `npm run db:tunnel` in `umpisa-test-be` (`scripts/db-tunnel.ts`) opens `127.0.0.1:3307` → `db.rnine.dev`. It uses the `cloudflared` npm package, which downloads the `cloudflared` program on first run. It needs `DB_TUNNEL_CLIENT_ID` and `DB_TUNNEL_CLIENT_SECRET` in `.env`.
 - `npm run dev` runs the tunnel and the API together.
 - The real `.env` (credentials) is not in the repo. It is sent to graders over a secure, private channel. A sample env file with the variable names is in the repo.
-- `role_level` values: `0` User, `5` Moderator, `10` Admin, `15` Root.
-- `user_status` values: `temp` (temporary password not changed yet), `normal`, `deleted`.
-- Users are never deleted from the table. A deleted account has `user_status` = `deleted` and can't log in.
+- Roles:
+  - `users.role` is an ENUM: `USER`, `MODERATOR`, `ADMIN`, `ROOT` (default `USER`). It is a foreign key to the `roles` table (`ON DELETE RESTRICT`).
+  - The `roles` table holds each role's `level`, which decides who outranks whom. Levels can be changed; two roles can't share a level (`UNIQUE`).
+  - Starting levels, inserted by `schema.sql` (existing rows are skipped, so changed levels are kept): `USER` 0, `MODERATOR` 5, `ADMIN` 10, `ROOT` 15.
+  - Later, not in the login step: a role-permissions table (what each role can do), and per-user permissions that don't change the user's role.
+- `user_status` values: `TEMP` (temporary password not changed yet, the default), `NORMAL`, `DELETED`.
+- Users are never deleted from the table. A deleted account has `user_status` = `DELETED` and can't log in.
 - The tables are created by `umpisa-test-be/db/schema.sql`, run by hand. It uses `CREATE TABLE IF NOT EXISTS`, so running it again keeps existing tables and data.
 
 Schema (types drafted by the AI, approved by me):
 
 ```sql
+roles
+  role          ENUM('USER','MODERATOR','ADMIN','ROOT') PRIMARY KEY
+  level         TINYINT UNSIGNED NOT NULL UNIQUE
+
 users
   id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY
   username      VARCHAR(50)  NOT NULL UNIQUE
   password      VARCHAR(255) NOT NULL        -- scrypt hash string
-  role_level    TINYINT UNSIGNED NOT NULL
-  user_status   ENUM('temp','normal','deleted') NOT NULL DEFAULT 'temp'
+  role          ENUM('USER','MODERATOR','ADMIN','ROOT') NOT NULL DEFAULT 'USER'  → roles.role, ON DELETE RESTRICT
+  user_status   ENUM('TEMP','NORMAL','DELETED') NOT NULL DEFAULT 'TEMP'
   f_name        VARCHAR(100) NOT NULL
   m_name        VARCHAR(100) NULL
   l_name        VARCHAR(100) NOT NULL
@@ -114,14 +138,14 @@ The package types user IDs as strings (`userId: string`), so the backend convert
 - People log in with a **username**.
 - A backend script creates the root admin account. Root's username and names are written in the script; its temporary password comes from `.env`.
   - Run with `npm run db:root` (`umpisa-test-be/scripts/db-root.ts`).
-  - Root: username `root`, `f_name` Admin, `l_name` Root, `role_level` 15, `user_status` `temp`.
-  - Password from `ROOT_TEMP_PASSWORD` in `.env`.
-  - If `root` already exists, the script asks for confirmation: yes resets the password from `.env`, sets `user_status` back to `temp` and ends all of root's sessions; anything else stops with nothing changed.
+  - Root: username `root`, `f_name` Admin, `l_name` Root, `role` `ROOT`, `user_status` `TEMP`.
+  - Password from `DB_ROOT_TEMP_PASSWORD` in `.env`.
+  - If `root` already exists, the script asks for confirmation: yes resets the password from `.env`, sets `user_status` back to `TEMP` and ends all of root's sessions; anything else stops with nothing changed.
 - Other accounts are created by hand with MySQL queries.
 - On first login, the user must change their password. This includes Root.
-  - Until it's changed, the account's `user_status` is `temp`, and a banner asks the user to change their temporary password.
+  - Until it's changed, the account's `user_status` is `TEMP`, and a banner asks the user to change their temporary password.
   - The change happens at `/change-password`.
-  - Once the password is changed, `user_status` becomes `normal`. The account's role stays as it was.
+  - Once the password is changed, `user_status` becomes `NORMAL`. The account's role stays as it was.
   - After changing it, the user goes back to `/login` to log in.
 - Sign-up is not part of the base app (see Nice-to-haves).
 
@@ -129,9 +153,9 @@ The package types user IDs as strings (`userId: string`), so the backend convert
 
 Order, highest first: **Root → Admin → Moderator → User**. Each role has every permission of the roles below it.
 
-**`temp` accounts** (`user_status` = `temp`: a temporary password not yet changed), whatever their role, have only the permissions in the `temp` column below. That's like a public (logged-out) user, but with an account: they can browse, but can't create posts, comments or reactions. `user_status` is not a role.
+**`TEMP` accounts** (`user_status` = `TEMP`: a temporary password not yet changed), whatever their role, have only the permissions in the `TEMP` column below. That's like a public (logged-out) user, but with an account: they can browse, but can't create posts, comments or reactions. `user_status` is not a role.
 
-| Permission | `temp` | User | Moderator | Admin | Root |
+| Permission | `TEMP` | User | Moderator | Admin | Root |
 |---|:-:|:-:|:-:|:-:|:-:|
 | Create, read, edit, delete **own** posts, comments, reactions | | ✓ | ✓ | ✓ | ✓ |
 | Read others' posts, comments, reactions | ✓ | ✓ | ✓ | ✓ | ✓ |
