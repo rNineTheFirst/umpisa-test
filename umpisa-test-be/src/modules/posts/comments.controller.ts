@@ -41,12 +41,14 @@ export class CommentsController {
     }
     const text = this.service.required(body.body, 'Comment');
     if (text === comment.body) return;
-    await this.service.posts.updateComment(id, text);
-    await this.service.log(viewer, 'comment.update', comment.author_id, {
-      postId: comment.post_id,
-      commentId: id,
-      before: { body: comment.body },
-      after: { body: text },
+    await this.service.transaction(async () => {
+      await this.service.posts.updateComment(id, text);
+      await this.service.log(viewer, 'comment.update', comment.author_id, {
+        postId: comment.post_id,
+        commentId: id,
+        before: { body: comment.body },
+        after: { body: text },
+      });
     });
   }
 
@@ -60,11 +62,13 @@ export class CommentsController {
     if (!canDelete(viewer, { id: comment.author_id, role: comment.author_role }, levels)) {
       throw new ForbiddenException("You can't delete this comment");
     }
-    await this.service.posts.softDeleteComment(id);
-    await this.service.log(viewer, 'comment.delete', comment.author_id, {
-      postId: comment.post_id,
-      commentId: id,
-      before: { body: comment.body },
+    await this.service.transaction(async () => {
+      await this.service.posts.softDeleteComment(id);
+      await this.service.log(viewer, 'comment.delete', comment.author_id, {
+        postId: comment.post_id,
+        commentId: id,
+        before: { body: comment.body },
+      });
     });
   }
 

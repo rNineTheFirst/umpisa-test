@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  Inject,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -15,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuditRepository } from '../audit/audit.repository.js';
+import { DB_POOL, DbPool } from '../database/database.module.js';
 import { isRootAccount, type AuthUser, type UserStatus } from '../auth/auth-user.js';
 import { assertNotTemp, hasRoleAtLeast } from '../auth/permissions.js';
 import { UsersRepository, type MediaKind } from '../auth/users.repository.js';
@@ -35,6 +37,7 @@ export class UsersController {
     private readonly users: UsersRepository,
     private readonly roles: RolesRepository,
     private readonly audit: AuditRepository,
+    @Inject(DB_POOL) private readonly db: DbPool,
   ) {}
 
   /**
@@ -97,12 +100,14 @@ export class UsersController {
     }
     if (body.role === target.role) throw new BadRequestException('The user already has this role');
 
-    await this.users.updateRole(target.id, body.role);
-    await this.audit.log({
-      actor: { id: viewer.id, role: viewer.role },
-      action: 'users.role.update',
-      targetId: target.id,
-      details: { before: { role: target.role }, after: { role: body.role } },
+    await this.db.transaction(async () => {
+      await this.users.updateRole(target.id, body.role);
+      await this.audit.log({
+        actor: { id: viewer.id, role: viewer.role },
+        action: 'users.role.update',
+        targetId: target.id,
+        details: { before: { role: target.role }, after: { role: body.role } },
+      });
     });
   }
 

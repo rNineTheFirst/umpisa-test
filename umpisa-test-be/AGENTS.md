@@ -25,7 +25,7 @@ A route handler can return a web `Response`, a `ReadableStream` or an async gene
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
-In this project, `src/main.ts` creates the app and listens on `API_PORT` (3001 by default), with every route under the `/api` global prefix. `src/app.module.ts` is the root module that imports the others, and each feature module lives in `src/modules/<module>/` (`database`, `auth`, `account`, `users`, `audit`, `roles`, `posts`). There are no sample files. Unit tests go beside the code as `*.spec.ts` and e2e tests as `*.e2e-spec.ts`; there are none yet, so both test commands exit with "No test files found". Vitest runs them (`npm test`, `npm run test:e2e`).
+In this project, `src/main.ts` creates the app and listens on `API_PORT` (3001 by default), with every route under the `/api` global prefix. `src/app.module.ts` is the root module that imports the others, and each feature module lives in `src/modules/<module>/` (`database`, `auth`, `account`, `users`, `audit`, `roles`, `posts`). There are no sample files. Unit tests go beside the code as `*.spec.ts` and e2e tests as `*.e2e-spec.ts`; `npm test` runs the unit tests (display names, image types, the content permissions, the transaction wrapper); there are no e2e tests yet, so `npm run test:e2e` exits with "No test files found". Vitest runs them (`npm test`, `npm run test:e2e`).
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 

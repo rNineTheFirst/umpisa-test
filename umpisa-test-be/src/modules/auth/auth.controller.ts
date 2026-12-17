@@ -1,6 +1,8 @@
-import { Body, Controller, Get, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { CurrentUser, PasswordHasher, Public, SignInService } from '@nestjs/authentication';
 import { AuditRepository } from '../audit/audit.repository.js';
+import { DB_POOL, DbPool } from '../database/database.module.js';
 import type { AuthUser } from './auth-user.js';
 import { LoginDto } from './dto/login.dto.js';
 import { UsersRepository } from './users.repository.js';
@@ -12,10 +14,13 @@ export class AuthController {
     private readonly passwordHasher: PasswordHasher,
     private readonly signInService: SignInService,
     private readonly audit: AuditRepository,
+    @Inject(DB_POOL) private readonly db: DbPool,
   ) {}
 
-  /** POST /api/auth/login */
+  /** POST /api/auth/login: at most 10 attempts a minute per IP (429 after). */
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
   async login(@Body() body: LoginDto) {
@@ -32,11 +37,14 @@ export class AuthController {
       throw new UnauthorizedException('Invalid username or password');
     }
 
-    await this.signInService.signIn(String(found.id), { method: 'password' });
-    await this.audit.log({
-      actor: { id: found.id, role: found.role },
-      action: 'auth.login',
-      targetId: found.id,
+    // The session and its audit entry are saved together.
+    await this.db.transaction(async () => {
+      await this.signInService.signIn(String(found.id), { method: 'password' });
+      await this.audit.log({
+        actor: { id: found.id, role: found.role },
+        action: 'auth.login',
+        targetId: found.id,
+      });
     });
     return {
       id: found.id,
@@ -50,11 +58,13 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   async logout(@CurrentUser() user: AuthUser) {
-    await this.signInService.signOut();
-    await this.audit.log({
-      actor: { id: user.id, role: user.role },
-      action: 'auth.logout',
-      targetId: user.id,
+    await this.db.transaction(async () => {
+      await this.signInService.signOut();
+      await this.audit.log({
+        actor: { id: user.id, role: user.role },
+        action: 'auth.logout',
+        targetId: user.id,
+      });
     });
   }
 

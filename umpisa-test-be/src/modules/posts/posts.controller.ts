@@ -14,7 +14,9 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import type { AuthUser } from '../auth/auth-user.js';
@@ -201,8 +203,11 @@ export class PostsController {
     this.service.assertCanWrite(viewer);
     const title = this.service.required(body.title, 'Title');
     const text = this.service.required(body.body, 'Body');
-    const id = await this.service.posts.createPost(viewer.id, title, text);
-    await this.service.log(viewer, 'post.create', viewer.id, { postId: id, after: { title } });
+    const id = await this.service.transaction(async () => {
+      const postId = await this.service.posts.createPost(viewer.id, title, text);
+      await this.service.log(viewer, 'post.create', viewer.id, { postId, after: { title } });
+      return postId;
+    });
     return { id };
   }
 
@@ -233,8 +238,10 @@ export class PostsController {
       }
     }
     if (Object.keys(after).length === 0) return;
-    await this.service.posts.updatePost(id, fields);
-    await this.service.log(viewer, 'post.update', post.author_id, { postId: id, before, after });
+    await this.service.transaction(async () => {
+      await this.service.posts.updatePost(id, fields);
+      await this.service.log(viewer, 'post.update', post.author_id, { postId: id, before, after });
+    });
   }
 
   /** DELETE /api/posts/:id: soft delete; yours, or by role (see canDelete). */
@@ -247,8 +254,10 @@ export class PostsController {
     if (!canDelete(viewer, { id: post.author_id, role: post.author_role }, levels)) {
       throw new ForbiddenException("You can't delete this post");
     }
-    await this.service.posts.softDeletePost(id);
-    await this.service.log(viewer, 'post.delete', post.author_id, { postId: id, before: { title: post.title } });
+    await this.service.transaction(async () => {
+      await this.service.posts.softDeletePost(id);
+      await this.service.log(viewer, 'post.delete', post.author_id, { postId: id, before: { title: post.title } });
+    });
   }
 
   /** GET /api/posts/:id/comments?offset=: 20 per page, oldest first. `{ items, total }`. */
@@ -292,11 +301,14 @@ export class PostsController {
     this.service.assertCanWrite(viewer);
     const post = await this.service.visiblePost(id, viewer);
     const text = this.service.required(body.body, 'Comment');
-    const commentId = await this.service.posts.createComment(id, viewer.id, text);
-    await this.service.log(viewer, 'comment.create', post.author_id, {
-      postId: id,
-      commentId,
-      after: { body: text },
+    const commentId = await this.service.transaction(async () => {
+      const newId = await this.service.posts.createComment(id, viewer.id, text);
+      await this.service.log(viewer, 'comment.create', post.author_id, {
+        postId: id,
+        commentId: newId,
+        after: { body: text },
+      });
+      return newId;
     });
     return { id: commentId };
   }
@@ -343,17 +355,26 @@ export class PostsController {
     await this.service.deleteReactionOf(viewer, 'post', id, id, await this.users.findRole(userId));
   }
 
-  /** POST /api/posts/:id/shares: anyone (logged out too). `{ token }` for the copied link's ?share=. */
+  /** POST /api/posts/:id/shares: anyone (logged out too), at most 20 a minute per IP. `{ token }` for the copied link's ?share=. */
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('posts/:id/shares')
   async share(@CurrentUser() viewer: AuthUser | null, @Param('id', ParseIntPipe) id: number) {
     const post = await this.service.visiblePost(id, viewer);
     const token = randomBytes(16).toString('base64url'); // 22 characters
-    await this.service.posts.createShare(token, id, viewer?.id ?? null);
-    await this.service.log(viewer, 'share.create', post.author_id, { postId: id, token });
+    await this.service.transaction(async () => {
+      await this.service.posts.createShare(token, id, viewer?.id ?? null);
+      await this.service.log(viewer, 'share.create', post.author_id, { postId: id, token });
+    });
     return { token };
   }
 
-  /** POST /api/shares/:token/visits: counts a visit of a shared link (the frontend sends it once per browser). */
+  /**
+   * POST /api/shares/:token/visits: counts a visit of a shared link (the frontend
+   * sends it once per browser), at most 30 a minute per IP.
+   */
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('shares/:token/visits')
   @HttpCode(204)
   async visit(@CurrentUser() viewer: AuthUser | null, @Param() { token }: ShareTokenParam) {

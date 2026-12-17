@@ -1,0 +1,35 @@
+# Production setup: `docker compose up --build`
+#   frontend  http://localhost:3000  (built, served by nginx)
+#   API       http://localhost:3001  (compiled NestJS)
+# The database stays on the server; the db-tunnel service reaches it through
+# Cloudflare. Needs umpisa-test-be/.env (see umpisa-test-be/.env.sample).
+# Other host ports: WEB_PORT=3010 API_HOST_PORT=3011 docker compose up --build
+
+services:
+  db-tunnel:
+    build: { context: ., target: db-tunnel }
+    env_file: umpisa-test-be/.env
+    restart: unless-stopped
+
+  api:
+    build: { context: ., target: api }
+    env_file: umpisa-test-be/.env
+    environment:
+      DB_HOST: db-tunnel
+      API_PORT: "3001"
+      API_FE_ORIGIN: http://localhost:${WEB_PORT:-3000}
+    ports:
+      - "${API_HOST_PORT:-3001}:3001"
+    depends_on: [db-tunnel]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        VITE_API_URL: http://localhost:${API_HOST_PORT:-3001}
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    depends_on: [api]
+    restart: unless-stopped

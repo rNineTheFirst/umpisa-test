@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "../../context/auth/useAuth";
-import { getErrorMessage } from "../../modules/common/helpers";
+import { getErrorMessage, plural } from "../../modules/common/helpers";
 import ReactionPicker from "../../components/Reactions/ReactionPicker";
 import { Avatar, Button, Text } from "@rnine/ninesync";
 import { mediaUrl } from "../../modules/users/api";
@@ -75,7 +75,7 @@ const FeedCard = ({
             label="post"
           />
           <Text as="span" variant="body-sm" tone="muted">
-            {item.counts.comments} comments · {item.counts.shares} shares
+            {plural(item.counts.comments, "comment")} · {plural(item.counts.shares, "share")}
           </Text>
         </span>
         <span className="ump-feed-card__actions">

@@ -1,0 +1,16 @@
+# Installed and built inside the images instead.
+**/node_modules
+**/dist
+.turbo
+**/.turbo
+
+# Secrets come in at run time (compose env_file), never baked into an image.
+**/.env
+**/.env.*
+!**/.env.sample
+
+# Not needed in any image.
+.git
+.claude
+AI_PROMPT_LOG.md
+**/coverage

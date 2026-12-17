@@ -12,6 +12,6 @@ import { UsersRepository } from './users.repository.js';
   controllers: [AuthController],
   providers: [UsersRepository, MysqlSessionStore, SessionAuthProvider],
   // Re-exported so the account and users modules get them with AuthModule.
-  exports: [UsersRepository, AuditModule, RolesModule],
+  exports: [UsersRepository, AuditModule, RolesModule, DatabaseModule],
 })
 export class AuthModule {}

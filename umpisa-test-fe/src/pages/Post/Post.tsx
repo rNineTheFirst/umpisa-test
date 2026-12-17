@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Alert, Avatar, Button, EmptyState, Skeleton, Text } from "@rnine/ninesync";
 import { useAuth } from "../../context/auth/useAuth";
-import { getErrorMessage } from "../../modules/common/helpers";
+import { getErrorMessage, plural } from "../../modules/common/helpers";
 import { mediaUrl } from "../../modules/users/api";
 import {
   deletePost,
@@ -143,7 +143,7 @@ const Post = () => {
           label="post"
         />
         <Text as="span" variant="body-sm" tone="muted">
-          {post.counts.shares} shares
+          {plural(post.counts.shares, "share")}
         </Text>
         <span className="ump-post__actions">
           <ShareButton postId={post.id} onShared={refresh} />

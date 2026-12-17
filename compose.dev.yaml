@@ -1,0 +1,51 @@
+# Dev setup: `docker compose -f compose.dev.yaml up --build`
+#   frontend  http://localhost:3000  (Vite dev server)
+#   API       http://localhost:3001  (nest start --watch)
+# The source is mounted, so edits reload; dependencies live in the image
+# (rebuild with --build after changing package.json). File changes from
+# a Windows or macOS host reach the containers by polling.
+# Needs umpisa-test-be/.env (see umpisa-test-be/.env.sample).
+# Other host ports: WEB_PORT=3010 API_HOST_PORT=3011 docker compose -f compose.dev.yaml up --build
+
+services:
+  db-tunnel:
+    build: { context: ., target: db-tunnel }
+    env_file: umpisa-test-be/.env
+
+  api:
+    build: { context: ., target: dev }
+    working_dir: /app/umpisa-test-be
+    command: npm run start:dev
+    env_file: umpisa-test-be/.env
+    environment:
+      DB_HOST: db-tunnel
+      API_PORT: "3001"
+      API_FE_ORIGIN: http://localhost:${WEB_PORT:-3000}
+      # TypeScript's watcher polls instead of waiting for file events.
+      TSC_WATCHFILE: DynamicPriorityPolling
+      TSC_WATCHDIRECTORY: DynamicPriorityPolling
+    # The source and config only: dist is rebuilt inside the container (nest
+    # deletes and recreates it) and never touches the host's.
+    volumes:
+      - ./umpisa-test-be/src:/app/umpisa-test-be/src
+      - ./umpisa-test-be/scripts:/app/umpisa-test-be/scripts
+      - ./umpisa-test-be/nest-cli.json:/app/umpisa-test-be/nest-cli.json
+      - ./umpisa-test-be/tsconfig.json:/app/umpisa-test-be/tsconfig.json
+      - ./umpisa-test-be/tsconfig.build.json:/app/umpisa-test-be/tsconfig.build.json
+    ports:
+      - "${API_HOST_PORT:-3001}:3001"
+    depends_on: [db-tunnel]
+
+  web:
+    build: { context: ., target: dev }
+    working_dir: /app/umpisa-test-fe
+    command: npx vite --host 0.0.0.0 --port 3000 --strictPort
+    environment:
+      VITE_API_URL: http://localhost:${API_HOST_PORT:-3001}
+      VITE_WATCH_POLLING: "true"
+    volumes:
+      - ./umpisa-test-fe:/app/umpisa-test-fe
+      - /app/umpisa-test-fe/node_modules
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on: [api]

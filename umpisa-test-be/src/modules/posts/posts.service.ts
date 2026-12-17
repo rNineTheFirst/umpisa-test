@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuditRepository, type AuditAction } from '../audit/audit.repository.js';
+import { DB_POOL, DbPool } from '../database/database.module.js';
 import { isRootAccount, type AuthUser, type Role } from '../auth/auth-user.js';
 import { UsersRepository } from '../auth/users.repository.js';
 import { RolesRepository } from '../roles/roles.repository.js';
@@ -21,7 +23,13 @@ export class PostsService {
     readonly roles: RolesRepository,
     private readonly audit: AuditRepository,
     private readonly users: UsersRepository,
+    @Inject(DB_POOL) private readonly db: DbPool,
   ) {}
+
+  /** Runs a change and its audit entry in one transaction. */
+  transaction<T>(work: () => Promise<T>) {
+    return this.db.transaction(work);
+  }
 
   /** The author as responses show them. */
   author(row: AuthorFields) {
@@ -110,16 +118,18 @@ export class PostsService {
     owner: { postId: number; authorId: number },
     reaction: Reaction | null,
   ) {
-    const before = await this.posts.findReaction(target, id, viewer.id);
-    if (before === reaction) return;
-    if (reaction) await this.posts.setReaction(target, id, viewer.id, reaction);
-    else await this.posts.removeReaction(target, id, viewer.id);
-    await this.log(
-      viewer,
-      `${target}_reaction.${reaction ? 'set' : 'delete'}` as AuditAction,
-      owner.authorId,
-      { postId: owner.postId, ...(target === 'comment' ? { commentId: id } : {}), before, after: reaction },
-    );
+    await this.transaction(async () => {
+      const before = await this.posts.findReaction(target, id, viewer.id);
+      if (before === reaction) return;
+      if (reaction) await this.posts.setReaction(target, id, viewer.id, reaction);
+      else await this.posts.removeReaction(target, id, viewer.id);
+      await this.log(
+        viewer,
+        `${target}_reaction.${reaction ? 'set' : 'delete'}` as AuditAction,
+        owner.authorId,
+        { postId: owner.postId, ...(target === 'comment' ? { commentId: id } : {}), before, after: reaction },
+      );
+    });
   }
 
   /** Who reacted, with whether the viewer may delete each reaction. */
@@ -147,14 +157,16 @@ export class PostsService {
     if (!canDelete(viewer, reactor, levels)) {
       throw new ForbiddenException("You can't delete this reaction");
     }
-    const before = await this.posts.findReaction(target, id, reactor.id);
-    if (!before) throw new NotFoundException('Reaction not found');
-    await this.posts.removeReaction(target, id, reactor.id);
-    await this.log(viewer, `${target}_reaction.delete` as AuditAction, reactor.id, {
-      postId,
-      ...(target === 'comment' ? { commentId: id } : {}),
-      before,
-      after: null,
+    await this.transaction(async () => {
+      const before = await this.posts.findReaction(target, id, reactor.id);
+      if (!before) throw new NotFoundException('Reaction not found');
+      await this.posts.removeReaction(target, id, reactor.id);
+      await this.log(viewer, `${target}_reaction.delete` as AuditAction, reactor.id, {
+        postId,
+        ...(target === 'comment' ? { commentId: id } : {}),
+        before,
+        after: null,
+      });
     });
   }
 }

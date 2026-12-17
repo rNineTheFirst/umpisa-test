@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
 
 async function bootstrap() {
@@ -9,6 +10,11 @@ async function bootstrap() {
   const feOrigin = config.getOrThrow<string>('API_FE_ORIGIN');
 
   app.setGlobalPrefix('api');
+  // Browsers must use the Content-Type as sent (images are served with their stored type).
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
   app.enableCors({ origin: feOrigin, credentials: true });
   app.enableCsrfProtection({ trustedOrigins: [feOrigin] });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));

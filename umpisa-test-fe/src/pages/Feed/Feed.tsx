@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Tabs } from "@rnine/ninesync";
 import { useAuth } from "../../context/auth/useAuth";
@@ -18,21 +18,12 @@ const Feed = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const sort: FeedSort = params.get("sort") === "newest" ? "newest" : "trending";
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-
-  // Overridden during render once the shared user is known (after login, or from
-  // GET /api/auth/me on load): https://react.dev/learn/you-might-not-need-an-effect
-  if (isLoggedIn !== (user !== null)) {
-    setIsLoggedIn(user !== null);
-  }
-
   const canPost = user !== null && user.user_status !== "TEMP";
   const loadTrending = useCallback((offset: number, asOf?: string) => getFeed("trending", offset, asOf), []);
   const loadFresh = useCallback((offset: number, asOf?: string) => getFeed("newest", offset, asOf), []);
 
   return (
     <div className="ump-feed">
-      <div>{isLoggedIn && user ? `Logged in as ${user.username}` : "Not logged in"}</div>
       {canPost && <Composer onPosted={(id) => navigate(`/posts/${id}`)} />}
       <Tabs
         label="Feed"

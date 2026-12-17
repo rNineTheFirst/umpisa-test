@@ -1,7 +1,8 @@
-// Top-right corner, opposite the wordmark (top-left).
+// Top-right corner, opposite the wordmark (top-left). Above sticky bars (the
+// profile banner) so it's never covered; dialogs open in the top layer anyway.
 .ump-theme-toggle {
   position: fixed;
   top: var(--r9-space-4);
   right: var(--r9-space-4);
-  z-index: var(--r9-z-raised);
+  z-index: calc(var(--r9-z-sticky) + 1);
 }

@@ -1,73 +1,107 @@
-# <!-- TODO: App name -->
+# Genesees
 
-<!-- TODO: One or two sentences: what the app does and who it is for. -->
+Genesees is a developer blog where people write plain-text posts, comment, react
+with six emojis and share links, and find posts through a Trending or Fresh feed.
+Moderators, Admins and Root keep it tidy, and every change is recorded in an audit log.
 
 Full Stack Developer exam submission: a React frontend (`umpisa-test-fe`) and
-a NestJS API (`umpisa-test-be`).
+a NestJS API (`umpisa-test-be`) in one npm-workspaces monorepo (Turborepo).
 
 ---
 
 ## Quick start
 
-<!-- TODO: Once Docker is set up, make this the first option.
-     The exam fails the submission if it can't be run out of the box, so keep this section accurate. -->
+### 1. Put the two env files in place
 
-### Option A: Docker (recommended)
+The env files hold the credentials, so they're sent separately, not in the repo.
+Save them here (the `.env.sample` next to each shows the variable names):
+
+| File | Needed for |
+|------|------------|
+| `umpisa-test-be/.env` | the API, the database tunnel and the demo passwords (always) |
+| `umpisa-test-fe/.env` | the frontend when running without Docker (Option B) |
+
+The database is hosted on my server. The app reaches it through a Cloudflare
+tunnel that starts by itself; there's no database to install.
+
+### 2. Start the app
+
+**Option A: Docker (recommended).** Needs Docker Desktop (or Docker Engine with Compose) running.
 
 ```bash
 docker compose up --build
 ```
 
-| Service  | URL                   |
-|----------|-----------------------|
-| Frontend | http://localhost:5173 |
-| API      | http://localhost:3000 |
+The first build takes a few minutes. Stop it with `Ctrl+C` (or `docker compose down`).
 
-### Option B: Run locally
+For development instead (reloads on save): `docker compose -f compose.dev.yaml up --build`.
 
-**Prerequisites:** Node.js <!-- TODO: minimum version --> (developed on v26.3.0), npm.
-
-The repo is an npm-workspaces monorepo run with Turborepo. Both commands run from the repo root.
+**Option B: Without Docker.** Needs Node.js 22.22 or later (developed on v26.3.0) and npm.
 
 ```bash
-npm install    # installs both apps (one lockfile at the root)
-npm run dev    # starts both: frontend http://localhost:3000, API http://localhost:3001 (with the DB tunnel)
+npm install    # once: installs both apps
+npm run dev    # starts the frontend, the API and the database tunnel
 ```
 
-The API needs `umpisa-test-be/.env` (see `umpisa-test-be/.env.sample`) and the frontend `umpisa-test-fe/.env` (see `umpisa-test-fe/.env.sample`).
+### 3. Open the app
 
-Other root commands: `npm run build`, `npm run lint`, `npm test` (each runs the script of the same name in both apps).
+| What     | Address               |
+|----------|-----------------------|
+| The app  | http://localhost:3000 |
+| The API  | http://localhost:3001 |
 
-### Demo login
+Ports 3000 and 3001 must be free. With Docker you can use others:
+`WEB_PORT=3010 API_HOST_PORT=3011 docker compose up --build`, then open http://localhost:3010.
 
-| Username / Email | Password |
-|------------------|----------|
-| <!-- TODO -->    | <!-- TODO --> |
+### 4. Log in
 
-<!-- TODO: Explain how the demo user is created (seeded on startup? sign-up screen?). -->
+Click **Log in** and use a demo account. There's one per role below Root, all
+ready to use (no forced password change). The passwords are in `umpisa-test-be/.env`.
+
+| Username     | Role      | Password (in `umpisa-test-be/.env`) |
+|--------------|-----------|-------------------------------------|
+| `demo_user`  | User      | `DB_DEMO_USER_PASSWORD`             |
+| `demo_mod`   | Moderator | `DB_DEMO_MOD_PASSWORD`              |
+| `demo_admin` | Admin     | `DB_DEMO_ADMIN_PASSWORD`            |
+
+They already exist in the database. `npm run db:demo` (in `umpisa-test-be`,
+with the tunnel open) creates them, or resets their passwords, roles and status
+to the values in `.env`. The Root account is created with `npm run db:root`.
+
+Other commands from the repo root: `npm run build`, `npm run lint`, `npm test`.
 
 ---
 
 ## Features
 
-<!-- TODO: Describe the login flow and the 2 workflows / 4 screens. -->
-
 ### Login
-- <!-- TODO -->
 
-### Workflow 1: <!-- TODO: name -->
-1. <!-- TODO: screen → action → result -->
+- Log in at `/login`. A new account starts with a temporary password: after logging in it lands on Settings → Password, and a banner asks for the change. Until then it can only browse. Changing it ends all sessions, and the user logs in again.
+- Logged-out visitors can browse public profiles and posts. Private ones need a login.
 
-### Workflow 2: <!-- TODO: name -->
-1. <!-- TODO -->
+### Workflow 1: Write and discuss a post
+
+1. Feed → click "Write a post…", fill in Title and Body, then **Post**. The new post's page opens.
+2. On the post, people react (hover the emoji button and pick one) and comment.
+3. **Share** copies a link with a share token. Opening it counts as a share and raises the post in Trending.
+
+### Workflow 2: Moderate and manage
+
+1. As `demo_mod`, delete an unwanted comment or post (it asks first). This works on Users' and Moderators' content, but not Admins' or Root's.
+2. As `demo_admin`, go to Settings → Dashboard → Users, search for someone, pick a lower role and **Save**.
+3. Settings → Dashboard → Audit logs shows who changed what, with before/after values, filterable by action or actor.
+
+### Screens
+
+- **Feed** (`/`): Trending (default) and Fresh tabs, an expanding "Write a post…" field, infinite scroll.
+- **Post** (`/posts/:id`): the post, reactions, Share, comments; `/posts/:id/edit` edits your own post.
+- **Profile** (`/profile/:username`): a banner that collapses as you scroll, and Posts / Comments / Reactions tabs.
+- **Settings** (`/settings/...`): Profile, Privacy, Password, and a Dashboard (Users, Audit logs) for higher roles.
+- **Login** (`/login`).
 
 ### Extras
-<!-- TODO: Delete any you don't do. -->
-- [ ] Dockerized
-- [ ] Push notifications
-- [ ] Page analytics
 
-<!-- TODO: Screenshots or a GIF help the reviewer a lot. -->
+- [x] Dockerized (production and dev setups)
 
 ---
 
@@ -75,13 +109,18 @@ Other root commands: `npm run build`, `npm run lint`, `npm test` (each runs the 
 
 | Layer    | Choice |
 |----------|--------|
-| Frontend | React 19, TypeScript, Vite <!-- TODO: router, state management, UI library --> |
-| Backend  | NestJS 12, TypeScript (ESM) <!-- TODO: auth, validation --> |
-| Database | <!-- TODO --> |
-| Testing  | Vitest (API) <!-- TODO: frontend test setup --> |
-| Tooling  | ESLint (FE), oxlint + Prettier (BE) |
+| Frontend | React 19, TypeScript, Vite 8 (React Compiler), React Router 8 (declarative), `@rnine/ninesync` (my own UI library), axios, `@tanstack/react-virtual`, lucide-react |
+| Backend  | NestJS 12, TypeScript (ESM), `@nestjs/authentication` (sessions in MySQL, scrypt passwords), `@nestjs/config`, `class-validator`, `@nestjs/throttler`, multer (image uploads) |
+| Database | MySQL 8.4 on my server, `mysql2`, reached through a Cloudflare tunnel (`cloudflared`) |
+| Testing  | Vitest (API unit tests) |
+| Tooling  | npm workspaces + Turborepo, ESLint (FE), oxlint + Prettier (BE), Docker Compose |
 
-<!-- TODO: A short "Why these choices" paragraph shows reviewers your reasoning. -->
+**Why these choices**
+
+- ninesync is my own UI library, so the look stays consistent, and I added what was missing (Banner, Divider, Modal) myself.
+- NestJS's first-party packages (authentication, config, throttler) instead of hand-written auth. Sessions are stored in MySQL, so logging out and ending every session actually take effect.
+- MySQL on my server through a Cloudflare tunnel, so graders use the same data without running a database.
+- Turborepo with npm workspaces: one install, one command.
 
 ---
 
@@ -89,57 +128,106 @@ Other root commands: `npm run build`, `npm run lint`, `npm test` (each runs the 
 
 ```
 umpisa-test/
-├── umpisa-test-fe/        # React + Vite frontend
+├── umpisa-test-fe/              # React + Vite frontend
 │   └── src/
-│       └── ...            # TODO: describe folders (components/, pages/, hooks/, services/, store/ ...)
-├── umpisa-test-be/        # NestJS API
-│   ├── src/
-│   │   └── ...            # TODO: describe modules (auth/, users/, ...)
-│   └── test/              # e2e tests
-└── AI_DISCLOSURE.md       # Where and how AI was used
+│       ├── components/          # shared components (AppNav, InfiniteList, ReactionPicker, ...)
+│       ├── context/             # the logged-in user (AuthProvider, useAuth)
+│       ├── modules/             # API calls and helpers per area (auth, posts, users, audit, common)
+│       └── pages/               # Feed, Post, Profile, Settings, Login
+├── umpisa-test-be/              # NestJS API
+│   ├── db/schema.sql            # the tables, run by hand
+│   ├── scripts/                 # db-tunnel, db-root, db-demo
+│   └── src/modules/
+│       ├── auth/                # login, logout, /me, sessions, users repository
+│       ├── account/             # your own profile, privacy, images, password
+│       ├── users/               # profiles, the Users dashboard, role changes
+│       ├── posts/               # feed, posts, comments, reactions, shares
+│       ├── audit/               # audit log entries and the Audit logs list
+│       ├── roles/               # role levels
+│       └── database/            # the mysql2 pool and transactions
+├── Dockerfile, compose.yaml, compose.dev.yaml, docker/nginx.conf
+├── PLANNING.md                  # the plan and every decision
+└── AI_DISCLOSURE.md             # where and how AI was used
 ```
 
 ---
 
 ## API
 
-<!-- TODO: List endpoints, or link to Swagger (e.g. http://localhost:3000/docs) if you add @nestjs/swagger. -->
+Every route is under `/api`. Logged-in requests use the session cookie set by login.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST   | <!-- TODO --> | No  | <!-- TODO --> |
+| POST | `/auth/login` | No | Log in (10 a minute per IP) |
+| POST | `/auth/logout` | Yes | Log out |
+| GET | `/auth/me` | Yes | The logged-in user |
+| PATCH | `/account/profile` | Yes | Names, name format, bio, privacy |
+| PUT / DELETE | `/account/avatar`, `/account/cover` | Yes | Upload (multipart `file`, PNG/JPEG/WebP/GIF, 10 MB) or remove an image |
+| PATCH | `/account/password` | Yes | Change password (ends all sessions) |
+| GET | `/users/:username` | No* | A profile (*private profiles need a login) |
+| GET | `/users/:username/avatar`, `/cover` | No* | A profile's images |
+| GET | `/users/:username/posts`, `/comments`, `/reactions` | No* | A profile's tabs |
+| GET | `/users` | Admin, Root | The Users list (search, pages) |
+| PATCH | `/users/:id/role` | Admin, Root | Change a role (only roles below yours) |
+| GET | `/audit-logs` | Moderator and up | Audit entries for your role and below |
+| GET | `/posts` | No | The feed (`sort=trending` or `newest`, 20 per page) |
+| GET / POST | `/posts`, `/posts/:id` | Read: No* / Write: Yes | Read, create, edit (`PATCH`), delete (`DELETE`) posts |
+| GET / POST | `/posts/:id/comments` | Read: No* / Write: Yes | List or add comments |
+| PATCH / DELETE | `/comments/:id` | Yes | Edit or delete a comment |
+| PUT / DELETE | `/posts/:id/reaction`, `/comments/:id/reaction` | Yes | Set, change or remove your reaction |
+| GET / DELETE | `/posts/:id/reactions[/:userId]`, `/comments/:id/reactions[/:userId]` | No* / Moderator and up | Who reacted; delete someone's reaction |
+| POST | `/posts/:id/shares` | No | Get a share link token (20 a minute per IP) |
+| POST | `/shares/:token/visits` | No | Count a visit of a shared link (30 a minute per IP) |
+
+Full request and response details are in [PLANNING.md](PLANNING.md) (API section).
 
 ---
 
 ## Testing
 
 ```bash
-# API
-cd umpisa-test-be
-npm test              # unit tests
-npm run test:e2e      # end-to-end tests
-npm run test:cov      # coverage
+npm test                         # from the root: the API's unit tests (through Turborepo)
 
-# Frontend
-cd umpisa-test-fe
-# TODO: npm test  (once a test runner is added)
+cd umpisa-test-be
+npm test                         # unit tests (*.spec.ts beside the code)
+npm run test:cov                 # with coverage
 ```
+
+There are no frontend tests or API end-to-end tests yet (`npm run test:e2e` finds none).
 
 ---
 
 ## Environment variables
 
-| Variable | App | Default | Description |
-|----------|-----|---------|-------------|
-| `API_PORT` | API | `3001` | Port the API listens on |
-| <!-- TODO --> | | | |
+API (`umpisa-test-be/.env`):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DB_HOST`, `DB_PORT` | `127.0.0.1`, `3307` | Where the tunnel listens (Docker sets `DB_HOST=db-tunnel`) |
+| `DB_USER`, `DB_PASSWORD`, `DB_NAME` | –, –, `umpisa` | The MySQL account and database |
+| `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET` | – | The Cloudflare tunnel's service token |
+| `DB_ROOT_TEMP_PASSWORD` | – | Root's temporary password (`npm run db:root`) |
+| `DB_DEMO_USER_PASSWORD`, `DB_DEMO_MOD_PASSWORD`, `DB_DEMO_ADMIN_PASSWORD` | – | The demo accounts' passwords (`npm run db:demo`) |
+| `API_PORT` | `3001` | Port the API listens on |
+| `API_FE_ORIGIN` | `http://localhost:3000` | The frontend's origin (CORS, CSRF, sessions) |
+| `API_TREND_W_LIKES`, `API_TREND_W_COMMENTS`, `API_TREND_W_SHARES`, `API_TREND_GRAVITY` | `1`, `2`, `3`, `1.8` | The trending formula: `(reactions·W_LIKES + comments·W_COMMENTS + shares·W_SHARES) / (age_hours + 2)^GRAVITY` |
+
+Frontend (`umpisa-test-fe/.env`):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `VITE_API_URL` | `http://localhost:3001` | The API's address, as the browser reaches it |
 
 ---
 
 ## Design decisions & trade-offs
 
-<!-- TODO: Brief notes on architecture, state management approach, component reuse,
-     and anything you'd do differently with more time. -->
+- Roles rank by their level in the `roles` table. The API checks permissions on every request; the UI only hides what you can't do.
+- Every change is saved in the same transaction as its audit entry.
+- Posts and comments are soft-deleted. Users are never deleted, only set to DELETED.
+- Trending is computed in SQL when the feed loads, with stable paging. That's fine at this size; at scale, scores would need to be stored ahead of time.
+- Images are stored in MySQL, with their type read from the file's bytes. It's simple, but can't be served from a CDN.
+- With more time: frontend tests and API end-to-end tests, plus the plan's nice-to-haves (the mobile bottom menu, a WYSIWYG editor, threaded comments, sign-up with Admin approval).
 
 ---
 

@@ -7,6 +7,7 @@ import {
   Delete,
   ForbiddenException,
   HttpCode,
+  Inject,
   Patch,
   Put,
   UploadedFile,
@@ -15,6 +16,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser, PasswordHasher, SignInService } from '@nestjs/authentication';
 import { AuditRepository } from '../audit/audit.repository.js';
+import { DB_POOL, DbPool } from '../database/database.module.js';
 import { isRootAccount, type AuthUser } from '../auth/auth-user.js';
 import { assertNotTemp } from '../auth/permissions.js';
 import {
@@ -44,6 +46,7 @@ export class AccountController {
     private readonly passwordHasher: PasswordHasher,
     private readonly signInService: SignInService,
     private readonly audit: AuditRepository,
+    @Inject(DB_POOL) private readonly db: DbPool,
   ) {}
 
   /**
@@ -81,24 +84,26 @@ export class AccountController {
     const privacyChanged = fields.is_private !== undefined && fields.is_private !== user.is_private;
     if (Object.keys(after).length === 0 && !privacyChanged) return;
 
-    await this.users.updateProfile(user.id, fields);
     const actor = { id: user.id, role: user.role };
-    if (Object.keys(after).length > 0) {
-      await this.audit.log({
-        actor,
-        action: 'account.profile.update',
-        targetId: user.id,
-        details: { before, after },
-      });
-    }
-    if (privacyChanged) {
-      await this.audit.log({
-        actor,
-        action: 'account.privacy.update',
-        targetId: user.id,
-        details: { before: { is_private: user.is_private }, after: { is_private: fields.is_private } },
-      });
-    }
+    await this.db.transaction(async () => {
+      await this.users.updateProfile(user.id, fields);
+      if (Object.keys(after).length > 0) {
+        await this.audit.log({
+          actor,
+          action: 'account.profile.update',
+          targetId: user.id,
+          details: { before, after },
+        });
+      }
+      if (privacyChanged) {
+        await this.audit.log({
+          actor,
+          action: 'account.privacy.update',
+          targetId: user.id,
+          details: { before: { is_private: user.is_private }, after: { is_private: fields.is_private } },
+        });
+      }
+    });
   }
 
   /** PUT /api/account/avatar: multipart, field `file`. PNG, JPEG, WebP or GIF (by its bytes), up to 10 MB. */
@@ -152,12 +157,14 @@ export class AccountController {
       throw error;
     }
 
-    await this.users.updatePassword(user.id, newHash);
-    await this.signInService.signOutEverywhere(String(user.id));
-    await this.audit.log({
-      actor: { id: user.id, role: user.role },
-      action: 'account.password.update',
-      targetId: user.id,
+    await this.db.transaction(async () => {
+      await this.users.updatePassword(user.id, newHash);
+      await this.signInService.signOutEverywhere(String(user.id));
+      await this.audit.log({
+        actor: { id: user.id, role: user.role },
+        action: 'account.password.update',
+        targetId: user.id,
+      });
     });
   }
 
@@ -167,26 +174,30 @@ export class AccountController {
     const type = detectImageType(file.buffer);
     if (!type) throw new BadRequestException('The image must be PNG, JPEG, WebP or GIF');
 
-    const previousType = await this.users.findMediaType(user.id, kind);
-    await this.users.setMedia(user.id, kind, { data: file.buffer, type });
-    await this.audit.log({
-      actor: { id: user.id, role: user.role },
-      action: kind === 'avatar' ? 'account.avatar.update' : 'account.cover.update',
-      targetId: user.id,
-      details: { before: { type: previousType }, after: { type } },
+    await this.db.transaction(async () => {
+      const previousType = await this.users.findMediaType(user.id, kind);
+      await this.users.setMedia(user.id, kind, { data: file.buffer, type });
+      await this.audit.log({
+        actor: { id: user.id, role: user.role },
+        action: kind === 'avatar' ? 'account.avatar.update' : 'account.cover.update',
+        targetId: user.id,
+        details: { before: { type: previousType }, after: { type } },
+      });
     });
   }
 
   private async removeImage(user: AuthUser, kind: MediaKind) {
     assertNotTemp(user);
-    const previousType = await this.users.findMediaType(user.id, kind);
-    if (previousType === null) return; // nothing to remove, nothing logged
-    await this.users.setMedia(user.id, kind, null);
-    await this.audit.log({
-      actor: { id: user.id, role: user.role },
-      action: kind === 'avatar' ? 'account.avatar.delete' : 'account.cover.delete',
-      targetId: user.id,
-      details: { before: { type: previousType }, after: { type: null } },
+    await this.db.transaction(async () => {
+      const previousType = await this.users.findMediaType(user.id, kind);
+      if (previousType === null) return; // nothing to remove, nothing logged
+      await this.users.setMedia(user.id, kind, null);
+      await this.audit.log({
+        actor: { id: user.id, role: user.role },
+        action: kind === 'avatar' ? 'account.avatar.delete' : 'account.cover.delete',
+        targetId: user.id,
+        details: { before: { type: previousType }, after: { type: null } },
+      });
     });
   }
 }

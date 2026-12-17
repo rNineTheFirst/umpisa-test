@@ -25,7 +25,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | Backend | NestJS + TypeScript (`umpisa-test-be`) |
 | Database | MySQL 8.4, hosted on my server (see Database) |
 | Tests | Vitest in both apps |
-| Containers | Frontend and backend only. The database is not run in Docker. |
+| Containers | Frontend and backend only. The database is not run in Docker. Built 2026-12-17: one root `Dockerfile` (stages `deps`, `db-tunnel`, `dev`, `api`, `web`), `compose.yaml` for production (`docker compose up --build`: compiled API, frontend served by nginx) and `compose.dev.yaml` for dev (`docker compose -f compose.dev.yaml up --build`: Vite and `nest start --watch` with the source mounted, polling for changes). The tunnel runs in its own `db-tunnel` container; the API reaches it at `db-tunnel:3307`. Host ports 3000/3001 by default, `WEB_PORT` / `API_HOST_PORT` to change them. |
 | Monorepo | npm workspaces + Turborepo (`turbo` 2.11.16), set up by the AI with full control while I was away (2026-12-17). Root `npm install` installs both apps; root `npm run dev` runs both (`turbo run dev`). One `package-lock.json` at the root. |
 
 - **MySQL client library:** `mysql2`.
@@ -74,6 +74,10 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
   - The frontend gets the API's URL from `VITE_API_URL` in `umpisa-test-fe/.env` (with an `umpisa-test-fe/.env.sample` in the repo).
   - The API gets the frontend's origin from `API_FE_ORIGIN` in `umpisa-test-be/.env` (also in `.env.sample`). It's used for CORS, `session.trustedOrigins` and CSRF protection.
 - CSRF protection is on: `app.enableCsrfProtection()` with the frontend's origin as a trusted origin.
+- All `DATETIME` columns hold UTC: the API's pool uses `mysql2`'s `timezone: 'Z'` (2026-12-17). Before that, `mysql2` wrote the process's local time, so rows written on my machine (UTC+8) and in Docker (UTC) disagreed, and the Docker API hid my posts as "in the future". At my request the AI shifted the 57 rows written in UTC+8 back 8 hours in one transaction (sessions 2, audit_logs 44, posts 5, comments 1, post_reactions 1, comment_reactions 1, shares 1, share_visits 1), judging each row by its creation time.
+- Every response sends `X-Content-Type-Options: nosniff` (images are served with their stored MIME type).
+- Rate limits (`@nestjs/throttler`, per client IP, only on these routes; `429` past the limit): login 10 a minute, creating a share 20 a minute, recording a share visit 30 a minute.
+- Every audited change runs in one database transaction with its audit entry (`DbPool.transaction()` in the database module; repositories, the session store included, use the transaction's connection through AsyncLocalStorage), so neither is saved without the other. Failed logins are a single audit insert.
 - Request bodies are validated with Nest's `ValidationPipe` and DTO classes (`class-validator`, `class-transformer`), with `whitelist` and `forbidNonWhitelisted` on and `transform` off.
 - Routes get `/api` from `app.setGlobalPrefix('api')`; controllers use `@Controller('auth')` and `@Controller('account')`.
 - Module folders: `src/modules/<module>` (`database`, `auth`, `account`, `users`, `audit`, `roles`). The starter sample (`AppController`, `AppService`, their spec and the e2e test) is removed.
@@ -84,7 +88,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
   - A new password that is too long once normalised: `400` with `New password is too long`.
 - A `DELETED` user's existing session ends on their next request.
 - Expired sessions are deleted each time a new session is created (in the MySQL session store's `createSession`).
-- `npm test` and `npm run test:e2e` fail with "No test files found" until tests are written; left that way on purpose.
+- ~~`npm test` and `npm run test:e2e` fail with "No test files found" until tests are written; left that way on purpose.~~ Since 2026-12-17 (fast-mode clean-up), `npm test` runs focused unit tests beside the code (`*.spec.ts`): display names, image type detection, the delete/edit rules, and the transaction wrapper. `npm run test:e2e` still has no tests. The logged-in flows were checked once against the running API with a throwaway account (`ai_test`, set to DELETED afterwards).
 - Field rules:
   - Login: `username` a non-empty string, at most 50 characters; `password` a non-empty string, at most 4096 UTF-8 bytes (`PasswordHasher`'s limit).
   - Profile settings: every field optional, at least one. `fName` and `lName` trimmed, 1–100 characters; `mName` up to 100 (empty saves as NULL); `bio` up to 160 characters (empty saves as NULL); `nameFormat` `FULL`, `DEFAULT` or `COMPACT`; `isPrivate` a boolean.
@@ -97,7 +101,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - The logged-in user is shared app-wide: `AuthProvider` in `src/context/auth/AuthContext.tsx` (the context object itself is in `src/modules/auth/helpers.ts`), read with `useAuth()`. It is filled from `GET /api/auth/me` when the app loads, and again right after a login.
 - Login (`/login`): on success, `TEMP` users go to `/settings/password`, everyone else to `/`. Errors show in the form's error alert. While sending, the form is busy (`FormSubmit`).
 - Change password (moved on 2026-12-17 from its own `/change-password` page into Settings, `/settings/password`): Old, New and Repeat password are always shown. New and Repeat must match (`Passwords do not match`, checked in the browser). Errors show in the form's error alert. On success the user is sent to `/login`, which shows `Password changed. Log in with your new password.`
-- Feed (`/`): one line from `const [isLoggedIn, setIsLoggedIn] = useState(false)`, updated during render from the shared user: `Logged in as <username>` or `Not logged in`.
+- ~~Feed (`/`): one line from `const [isLoggedIn, setIsLoggedIn] = useState(false)`, updated during render from the shared user: `Logged in as <username>` or `Not logged in`.~~ Removed 2026-12-17 (the feed is built).
 - `TEMP` banner: `src/components/TempBanner/TempBanner.tsx`, ninesync `Banner` (tone warning, title `You are using a temporary password`, action `Change password` to `/settings/password`; hidden there).
 - Navigation: `src/components/AppNav/AppNav.tsx`, a layout route around `/`, `/profile/:username` and `/settings/*` (not `/login`).
   - Laid out after rnine.dev, not with `AppShell` (I don't want a collapsing menu): the `Wordmark` "Genesees" (a word play on Genesis and Sees) fixed in the top-left corner; the menu fixed in place, in a centred group with the page to its right. Below 900px (ninesync's md breakpoint) the menu sits above the page.
@@ -107,6 +111,9 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
   - Log out first asks in a ninesync `Modal` (added in ninesync 0.10.0): title "Log out?", body "Are you sure you want to log out?", buttons Cancel (ghost) and Log out (primary); the backdrop, Escape and the × button also cancel. On Log out the dialog closes at once and the menu's `Progress` shows.
   - Log out calls `POST /api/auth/logout`, clears the shared user and goes to `/`. If it fails, a danger `Alert` with the error shows above the page.
 - `/settings`: see Screens, 4. Settings.
+- ninesync's mood boot script is put first in `index.html`'s `<head>` by a small Vite plugin (`vite.config.ts`, from `@rnine/ninesync/pages`), so the first paint has the saved theme.
+- The theme toggle sits above sticky bars (the profile banner no longer covers it).
+- Counts read "1 comment" / "2 comments" (and shares).
 - The page always keeps room for its scrollbar (`scrollbar-gutter: stable` on `html`, in `main.scss`), so the layout doesn't shift when the scrollbar appears.
 - Theme toggle: ninesync's `MoodToggle` as it is (Auto, which follows the system, Light, Dark), fixed in the top-right corner on every page. It remembers the choice in the browser (localStorage and a cookie), not in the user's account.
 - A logged-in user who opens `/login` is redirected to `/`. `/login` waits for the first `GET /api/auth/me` (a ninesync `Skeleton` meanwhile), so the form doesn't flash before the redirect.
@@ -200,6 +207,7 @@ The package types user IDs as strings (`userId: string`), so the backend convert
   - Password from `DB_ROOT_TEMP_PASSWORD` in `.env`.
   - If `root` already exists, the script asks for confirmation: yes resets the password from `.env`, sets `user_status` back to `TEMP` and ends all of root's sessions; anything else stops with nothing changed.
 - Other accounts are created by hand with MySQL queries.
+- Demo accounts for graders (2026-12-17): `demo_user` (USER), `demo_mod` (MODERATOR), `demo_admin` (ADMIN), all `NORMAL`, created or reset by `npm run db:demo` with one password each from `.env` (`DB_DEMO_USER_PASSWORD`, `DB_DEMO_MOD_PASSWORD`, `DB_DEMO_ADMIN_PASSWORD`; the AI generated the values into my `.env`). Already created on the database.
 - On first login, the user must change their password. This includes Root.
   - Until it's changed, the account's `user_status` is `TEMP`, and a banner asks the user to change their temporary password.
   - The change happens at `/settings/password` (the only Settings tab a `TEMP` user can open).
