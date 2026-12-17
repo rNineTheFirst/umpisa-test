@@ -77,7 +77,7 @@ const AppNav = () => {
   return (
     <>
       <div className="ump-brand">
-        <Wordmark>Genesees</Wordmark>
+        <Wordmark>GeneSees</Wordmark>
       </div>
       <div className="ump-shell">
         <div className="ump-shell__nav">

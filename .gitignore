@@ -6,3 +6,9 @@ AI_PROMPT_LOG.md
 # Monorepo: root dependencies and Turborepo's local cache
 node_modules/
 .turbo
+
+# Playwright: saved logins (sessions) and run output
+e2e/.auth/
+test-results/
+test-results-*/
+playwright-report/

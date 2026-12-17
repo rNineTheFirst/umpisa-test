@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Alert, Button, EmptyState, Form, FormActions, FormSubmit, Skeleton, Text, TextArea, TextField } from "@rnine/ninesync";
 import { getErrorMessage } from "../../modules/common/helpers";
+import { LIMITS, useTouched, validateRequired } from "../../modules/common/validation";
 import { getPost, updatePost, type PostDetail } from "../../modules/posts/api";
 
 /** /posts/:id/edit: the author changes the title and body (logged-in users only, through RequireAuth). */
@@ -34,6 +35,9 @@ const EditForm = ({ post, onDone }: { post: PostDetail; onDone: () => void }) =>
   const [body, setBody] = useState(post.body);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const { show, touch } = useTouched();
+  const titleError = validateRequired("Title", title, LIMITS.postTitle);
+  const bodyError = validateRequired("Body", body, LIMITS.postBody);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -52,13 +56,32 @@ const EditForm = ({ post, onDone }: { post: PostDetail; onDone: () => void }) =>
     <>
       <Text variant="h1">Edit post</Text>
       <Form onSubmit={handleSubmit} error={error} busy={busy}>
-        <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required />
-        <TextArea label="Body" value={body} onChange={(e) => setBody(e.target.value)} maxLength={50000} rows={14} required />
+        <TextField
+          label="Title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={touch("title")}
+          error={show("title", titleError)}
+          maxLength={LIMITS.postTitle}
+          required
+        />
+        <TextArea
+          label="Body"
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onBlur={touch("body")}
+          error={show("body", bodyError)}
+          maxLength={LIMITS.postBody}
+          rows={14}
+          required
+        />
         <FormActions>
           <Button variant="ghost" onClick={onDone}>
             Cancel
           </Button>
-          <FormSubmit busyLabel="Saving...">Save</FormSubmit>
+          <FormSubmit busyLabel="Saving..." disabled={Boolean(titleError || bodyError)}>
+            Save
+          </FormSubmit>
         </FormActions>
       </Form>
     </>

@@ -1,18 +1,21 @@
-// Creates the demo accounts for graders, one per role below Root, all NORMAL
-// (no forced password change), each with its own password from .env:
-//   demo_user  (USER)      DB_DEMO_USER_PASSWORD
-//   demo_mod   (MODERATOR) DB_DEMO_MOD_PASSWORD
-//   demo_admin (ADMIN)     DB_DEMO_ADMIN_PASSWORD
+// Creates the demo accounts for graders, one per role below Root, NORMAL (no
+// forced password change), plus a TEMP one for the temporary-password flow,
+// each with its own password from .env:
+//   demo_user  (USER, NORMAL)      DB_DEMO_USER_PASSWORD
+//   demo_mod   (MODERATOR, NORMAL) DB_DEMO_MOD_PASSWORD
+//   demo_admin (ADMIN, NORMAL)     DB_DEMO_ADMIN_PASSWORD
+//   demo_temp  (USER, TEMP)        DB_DEMO_TEMP_PASSWORD
 // Safe to run again: an existing demo account gets its password, role and
-// status reset to these. Its sessions end when its password changes.
+// status reset to these, and its sessions end.
 // Needs the tunnel open (npm run db:tunnel) and the tables created (db/schema.sql).
 import { PasswordHasher } from '@nestjs/authentication';
 import mysql from 'mysql2/promise';
 
 const ACCOUNTS = [
-  { username: 'demo_user', role: 'USER', f_name: 'Demo', l_name: 'User', env: 'DB_DEMO_USER_PASSWORD' },
-  { username: 'demo_mod', role: 'MODERATOR', f_name: 'Demo', l_name: 'Moderator', env: 'DB_DEMO_MOD_PASSWORD' },
-  { username: 'demo_admin', role: 'ADMIN', f_name: 'Demo', l_name: 'Admin', env: 'DB_DEMO_ADMIN_PASSWORD' },
+  { username: 'demo_user', role: 'USER', status: 'NORMAL', f_name: 'Demo', l_name: 'User', env: 'DB_DEMO_USER_PASSWORD' },
+  { username: 'demo_mod', role: 'MODERATOR', status: 'NORMAL', f_name: 'Demo', l_name: 'Moderator', env: 'DB_DEMO_MOD_PASSWORD' },
+  { username: 'demo_admin', role: 'ADMIN', status: 'NORMAL', f_name: 'Demo', l_name: 'Admin', env: 'DB_DEMO_ADMIN_PASSWORD' },
+  { username: 'demo_temp', role: 'USER', status: 'TEMP', f_name: 'Demo', l_name: 'Temp', env: 'DB_DEMO_TEMP_PASSWORD' },
 ] as const;
 
 try {
@@ -46,17 +49,18 @@ try {
     if (rows.length === 0) {
       await db.execute(
         `INSERT INTO users (username, password, role, user_status, f_name, l_name)
-         VALUES (?, ?, ?, 'NORMAL', ?, ?)`,
-        [account.username, hash, account.role, account.f_name, account.l_name],
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [account.username, hash, account.role, account.status, account.f_name, account.l_name],
       );
-      console.log(`db-demo: created "${account.username}" (${account.role})`);
+      console.log(`db-demo: created "${account.username}" (${account.role}, ${account.status})`);
     } else {
       const id = rows[0].id as number;
       await db.beginTransaction();
       try {
-        await db.execute("UPDATE users SET password = ?, role = ?, user_status = 'NORMAL' WHERE id = ?", [
+        await db.execute('UPDATE users SET password = ?, role = ?, user_status = ? WHERE id = ?', [
           hash,
           account.role,
+          account.status,
           id,
         ]);
         await db.execute('DELETE FROM sessions WHERE user_id = ?', [id]);
@@ -65,7 +69,7 @@ try {
         await db.rollback();
         throw error;
       }
-      console.log(`db-demo: reset "${account.username}" (${account.role})`);
+      console.log(`db-demo: reset "${account.username}" (${account.role}, ${account.status})`);
     }
   }
 } finally {

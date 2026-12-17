@@ -30,11 +30,17 @@ const UsersAdmin = () => {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setQuery(search.trim());
+      const next = search.trim();
+      if (next === query) {
+        // Nothing new to apply: keep the current page, and end the loading the typing started.
+        setLoading(false);
+        return;
+      }
+      setQuery(next);
       setPage(1);
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, query]);
 
   useEffect(() => {
     let current = true;

@@ -19,6 +19,7 @@ import {
   type User,
 } from "../../../modules/auth/api";
 import { getErrorMessage } from "../../../modules/common/helpers";
+import { LIMITS, useTouched, validateOptional, validateRequired } from "../../../modules/common/validation";
 import { mediaUrl } from "../../../modules/users/api";
 import "./ProfileSettings.scss";
 
@@ -26,7 +27,7 @@ type ImageKind = "avatar" | "cover";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // the plan's limit; the API checks it too
 const IMAGE_TYPES = "image/png,image/jpeg,image/webp,image/gif";
-const BIO_MAX = 160;
+const BIO_MAX = LIMITS.bio;
 
 const FORMATS: { value: NameFormat; label: string }[] = [
   { value: "FULL", label: "Full" },
@@ -62,6 +63,11 @@ const ProfileSettingsForm = ({ user, refreshUser }: { user: User; refreshUser: (
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { show, touch } = useTouched();
+  const fNameError = validateRequired("First name", fName, LIMITS.name);
+  const mNameError = validateOptional("Middle name", mName, LIMITS.name);
+  const lNameError = validateRequired("Last name", lName, LIMITS.name);
+  const bioError = validateOptional("Bio", bio, BIO_MAX);
 
   const [imageError, setImageError] = useState<string>();
   const [imageBusy, setImageBusy] = useState<ImageKind>();
@@ -156,9 +162,32 @@ const ProfileSettingsForm = ({ user, refreshUser }: { user: User; refreshUser: (
 
       {saved && <Alert tone="success" title="Profile saved" onDismiss={() => setSaved(false)} />}
       <Form onSubmit={handleSubmit} error={error} busy={busy}>
-        <TextField label="First name" value={fName} onChange={(e) => setFName(e.target.value)} required maxLength={100} />
-        <TextField label="Middle name" value={mName} onChange={(e) => setMName(e.target.value)} maxLength={100} />
-        <TextField label="Last name" value={lName} onChange={(e) => setLName(e.target.value)} required maxLength={100} />
+        <TextField
+          label="First name"
+          value={fName}
+          onChange={(e) => setFName(e.target.value)}
+          onBlur={touch("fName")}
+          error={show("fName", fNameError)}
+          required
+          maxLength={LIMITS.name}
+        />
+        <TextField
+          label="Middle name"
+          value={mName}
+          onChange={(e) => setMName(e.target.value)}
+          onBlur={touch("mName")}
+          error={show("mName", mNameError)}
+          maxLength={LIMITS.name}
+        />
+        <TextField
+          label="Last name"
+          value={lName}
+          onChange={(e) => setLName(e.target.value)}
+          onBlur={touch("lName")}
+          error={show("lName", lNameError)}
+          required
+          maxLength={LIMITS.name}
+        />
         <div className="ump-profile-settings__format">
           <SegmentedControl label="Name format" options={FORMATS} value={nameFormat} onChange={setNameFormat} />
           <Text variant="body-sm" tone="muted">
@@ -169,11 +198,15 @@ const ProfileSettingsForm = ({ user, refreshUser }: { user: User; refreshUser: (
           label="Bio"
           value={bio}
           onChange={(e) => setBio(e.target.value)}
+          onBlur={touch("bio")}
+          error={show("bio", bioError)}
           maxLength={BIO_MAX}
           hint={`${bio.length}/${BIO_MAX}`}
           rows={3}
         />
-        <FormSubmit busyLabel="Saving...">Save</FormSubmit>
+        <FormSubmit busyLabel="Saving..." disabled={Boolean(fNameError || mNameError || lNameError || bioError)}>
+          Save
+        </FormSubmit>
       </Form>
     </div>
   );

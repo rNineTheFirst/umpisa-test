@@ -11,8 +11,9 @@ const CYCLE_MS = 140;
  *   who reacted (`onShowReactors`).
  * - A trigger showing your reaction, or a random emoji when you have none. On
  *   hover it cycles quickly through the emojis (not with reduced motion) and
- *   opens the picker; click or Enter opens it too (touch, keyboard). Escape or
- *   clicking outside closes it.
+ *   opens the picker; click or Enter opens it too (touch, keyboard), and
+ *   doesn't close it (with a mouse, the hover has opened it already). Escape,
+ *   clicking outside or moving the mouse away closes it.
  * - Picking an emoji reacts and closes the picker; picking the one you have
  *   removes it. Without `onReact` (logged out, TEMP) only the counts show.
  */
@@ -92,7 +93,7 @@ const ReactionPicker = ({
           aria-expanded={open}
           aria-controls={menuId}
           aria-label={mine ? `Your reaction: ${trigger.label}. Change reaction to this ${label}` : `React to this ${label}`}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => setOpen(true)}
         >
           <span aria-hidden="true">{trigger.emoji}</span>
         </button>

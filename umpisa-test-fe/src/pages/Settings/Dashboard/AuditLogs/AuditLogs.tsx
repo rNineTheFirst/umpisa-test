@@ -29,11 +29,17 @@ const AuditLogs = () => {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setActorQuery(actor.trim());
+      const next = actor.trim();
+      if (next === actorQuery) {
+        // Nothing new to apply: keep the current page, and end the loading the typing started.
+        setLoading(false);
+        return;
+      }
+      setActorQuery(next);
       setPage(1);
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [actor]);
+  }, [actor, actorQuery]);
 
   useEffect(() => {
     let current = true;

@@ -1,6 +1,7 @@
 {
   "name": "umpisa-test",
   "private": true,
+  "license": "MIT",
   "packageManager": "npm@11.16.0",
   "workspaces": [
     "umpisa-test-fe",
@@ -10,9 +11,11 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "turbo": "^2.11.16"
   },
   "overrides": {

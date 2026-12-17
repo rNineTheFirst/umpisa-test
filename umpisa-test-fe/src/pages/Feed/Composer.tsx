@@ -2,9 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Button, Form, FormActions, FormSubmit, TextArea, TextField } from "@rnine/ninesync";
 import { createPost } from "../../modules/posts/api";
 import { getErrorMessage } from "../../modules/common/helpers";
+import { LIMITS, useTouched, validateRequired } from "../../modules/common/validation";
 
-const TITLE_MAX = 200;
-const BODY_MAX = 50000;
+const TITLE_MAX = LIMITS.postTitle;
+const BODY_MAX = LIMITS.postBody;
 
 /**
  * Writing a post, above the feed's tabs: one "Write a post…" field that
@@ -16,12 +17,16 @@ const Composer = ({ onPosted }: { onPosted: (id: number) => void }) => {
   const [body, setBody] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const { show, touch, reset } = useTouched();
+  const titleError = validateRequired("Title", title, TITLE_MAX);
+  const bodyError = validateRequired("Body", body, BODY_MAX);
 
   const close = () => {
     setOpen(false);
     setTitle("");
     setBody("");
     setError(undefined);
+    reset();
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -58,6 +63,8 @@ const Composer = ({ onPosted }: { onPosted: (id: number) => void }) => {
         label="Title"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
+        onBlur={touch("title")}
+        error={show("title", titleError)}
         maxLength={TITLE_MAX}
         required
         autoFocus
@@ -66,6 +73,8 @@ const Composer = ({ onPosted }: { onPosted: (id: number) => void }) => {
         label="Body"
         value={body}
         onChange={(e) => setBody(e.target.value)}
+        onBlur={touch("body")}
+        error={show("body", bodyError)}
         maxLength={BODY_MAX}
         rows={6}
         required
@@ -74,7 +83,9 @@ const Composer = ({ onPosted }: { onPosted: (id: number) => void }) => {
         <Button variant="ghost" onClick={close}>
           Cancel
         </Button>
-        <FormSubmit busyLabel="Posting...">Post</FormSubmit>
+        <FormSubmit busyLabel="Posting..." disabled={Boolean(titleError || bodyError)}>
+          Post
+        </FormSubmit>
       </FormActions>
     </Form>
   );

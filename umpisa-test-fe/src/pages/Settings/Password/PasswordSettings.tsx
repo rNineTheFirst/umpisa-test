@@ -4,6 +4,12 @@ import { Form, FormSubmit, TextField } from "@rnine/ninesync";
 import { useAuth } from "../../../context/auth/useAuth";
 import { changePassword } from "../../../modules/auth/api";
 import { getErrorMessage } from "../../../modules/common/helpers";
+import {
+  useTouched,
+  validateExistingPassword,
+  validateNewPassword,
+  validateRepeat,
+} from "../../../modules/common/validation";
 
 /**
  * /settings/password (moved here from the old /change-password page). The
@@ -19,13 +25,13 @@ const PasswordSettings = () => {
   const [repeatPassword, setRepeatPassword] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const { show, touch } = useTouched();
+  const currentError = validateExistingPassword("Old password", currentPassword);
+  const newError = validateNewPassword(newPassword);
+  const repeatError = validateRepeat(newPassword, repeatPassword);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (newPassword !== repeatPassword) {
-      setError("Passwords do not match");
-      return;
-    }
     setError(undefined);
     setBusy(true);
     try {
@@ -47,6 +53,8 @@ const PasswordSettings = () => {
         type="password"
         value={currentPassword}
         onChange={(e) => setCurrentPassword(e.target.value)}
+        onBlur={touch("current")}
+        error={show("current", currentError)}
         autoComplete="current-password"
       />
       <TextField
@@ -54,6 +62,8 @@ const PasswordSettings = () => {
         type="password"
         value={newPassword}
         onChange={(e) => setNewPassword(e.target.value)}
+        onBlur={touch("new")}
+        error={show("new", newError)}
         autoComplete="new-password"
       />
       <TextField
@@ -61,9 +71,11 @@ const PasswordSettings = () => {
         type="password"
         value={repeatPassword}
         onChange={(e) => setRepeatPassword(e.target.value)}
+        onBlur={touch("repeat")}
+        error={show("repeat", repeatError)}
         autoComplete="new-password"
       />
-      <FormSubmit>Submit</FormSubmit>
+      <FormSubmit disabled={Boolean(currentError || newError || repeatError)}>Submit</FormSubmit>
     </Form>
   );
 };

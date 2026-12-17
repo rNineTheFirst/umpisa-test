@@ -1,6 +1,6 @@
-# Genesees
+# GeneSees
 
-Genesees is a developer blog where people write plain-text posts, comment, react
+GeneSees is a developer blog where people write plain-text posts, comment, react
 with six emojis and share links, and find posts through a Trending or Fresh feed.
 Moderators, Admins and Root keep it tidy, and every change is recorded in an audit log.
 
@@ -112,7 +112,7 @@ Other commands from the repo root: `npm run build`, `npm run lint`, `npm test`.
 | Frontend | React 19, TypeScript, Vite 8 (React Compiler), React Router 8 (declarative), `@rnine/ninesync` (my own UI library), axios, `@tanstack/react-virtual`, lucide-react |
 | Backend  | NestJS 12, TypeScript (ESM), `@nestjs/authentication` (sessions in MySQL, scrypt passwords), `@nestjs/config`, `class-validator`, `@nestjs/throttler`, multer (image uploads) |
 | Database | MySQL 8.4 on my server, `mysql2`, reached through a Cloudflare tunnel (`cloudflared`) |
-| Testing  | Vitest (API unit tests) |
+| Testing  | Vitest in both apps; Testing Library + jsdom for the frontend's components |
 | Tooling  | npm workspaces + Turborepo, ESLint (FE), oxlint + Prettier (BE), Docker Compose |
 
 **Why these choices**
@@ -133,10 +133,12 @@ umpisa-test/
 │       ├── components/          # shared components (AppNav, InfiniteList, ReactionPicker, ...)
 │       ├── context/             # the logged-in user (AuthProvider, useAuth)
 │       ├── modules/             # API calls and helpers per area (auth, posts, users, audit, common)
-│       └── pages/               # Feed, Post, Profile, Settings, Login
+│       ├── pages/               # Feed, Post, Profile, Settings, Login
+│       └── test/                # test setup and helpers
 ├── umpisa-test-be/              # NestJS API
 │   ├── db/schema.sql            # the tables, run by hand
 │   ├── scripts/                 # db-tunnel, db-root, db-demo
+│   ├── test/                    # unit-test helpers (mocks, fixtures)
 │   └── src/modules/
 │       ├── auth/                # login, logout, /me, sessions, users repository
 │       ├── account/             # your own profile, privacy, images, password
@@ -186,14 +188,24 @@ Full request and response details are in [PLANNING.md](PLANNING.md) (API section
 ## Testing
 
 ```bash
-npm test                         # from the root: the API's unit tests (through Turborepo)
-
-cd umpisa-test-be
-npm test                         # unit tests (*.spec.ts beside the code)
-npm run test:cov                 # with coverage
+npm test                         # from the root: both apps' unit tests (through Turborepo)
 ```
 
-There are no frontend tests or API end-to-end tests yet (`npm run test:e2e` finds none).
+| App | Tests | What they cover |
+|-----|-------|-----------------|
+| API (`umpisa-test-be`) | `*.spec.ts` beside the code | Controllers and services with mocked repositories: login and its audit, profile/privacy/image/password rules, role changes, audit-log visibility, post/comment/reaction/share rules, the feed's options; plus pure logic (display names, image types, permissions, transactions) |
+| Frontend (`umpisa-test-fe`) | `*.test.ts(x)` beside the code | Components and pages with Testing Library: the reaction picker, dates, the infinite list, Settings tabs and access, the route guard, the composer and password forms, the confirm dialog; plus the API helpers |
+
+In either app folder: `npm test` once, or `npm run test:watch` to re-run on save. The API also has `npm run test:cov`.
+
+**End-to-end tests (Playwright, real browser)** run against the running app, from the repo root:
+
+```bash
+npx playwright install chromium   # once
+npm run test:e2e                  # with the app running (Quick start)
+```
+
+They log in as the demo accounts (passwords from `umpisa-test-be/.env`, including `DB_DEMO_TEMP_PASSWORD` for the TEMP account `demo_temp`) and, for the Root tests, `ROOT_PASSWORD` in `umpisa-test-fe/.env`. They write to the shared database as those accounts and clean up after themselves. `e2e/limits.spec.ts` checks the share rate limit; run it alone and last (`npx playwright test e2e/limits.spec.ts`), since sharing stays blocked for a minute afterwards. Other addresses: `E2E_BASE_URL`, `E2E_API_URL`.
 
 ---
 
@@ -207,7 +219,7 @@ API (`umpisa-test-be/.env`):
 | `DB_USER`, `DB_PASSWORD`, `DB_NAME` | –, –, `umpisa` | The MySQL account and database |
 | `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET` | – | The Cloudflare tunnel's service token |
 | `DB_ROOT_TEMP_PASSWORD` | – | Root's temporary password (`npm run db:root`) |
-| `DB_DEMO_USER_PASSWORD`, `DB_DEMO_MOD_PASSWORD`, `DB_DEMO_ADMIN_PASSWORD` | – | The demo accounts' passwords (`npm run db:demo`) |
+| `DB_DEMO_USER_PASSWORD`, `DB_DEMO_MOD_PASSWORD`, `DB_DEMO_ADMIN_PASSWORD`, `DB_DEMO_TEMP_PASSWORD` | – | The demo accounts' passwords (`npm run db:demo`; `demo_temp` is a TEMP account) |
 | `API_PORT` | `3001` | Port the API listens on |
 | `API_FE_ORIGIN` | `http://localhost:3000` | The frontend's origin (CORS, CSRF, sessions) |
 | `API_TREND_W_LIKES`, `API_TREND_W_COMMENTS`, `API_TREND_W_SHARES`, `API_TREND_GRAVITY` | `1`, `2`, `3`, `1.8` | The trending formula: `(reactions·W_LIKES + comments·W_COMMENTS + shares·W_SHARES) / (age_hours + 2)^GRAVITY` |
@@ -228,6 +240,12 @@ Frontend (`umpisa-test-fe/.env`):
 - Trending is computed in SQL when the feed loads, with stable paging. That's fine at this size; at scale, scores would need to be stored ahead of time.
 - Images are stored in MySQL, with their type read from the file's bytes. It's simple, but can't be served from a CDN.
 - With more time: frontend tests and API end-to-end tests, plus the plan's nice-to-haves (the mobile bottom menu, a WYSIWYG editor, threaded comments, sign-up with Admin approval).
+
+---
+
+## License
+
+[MIT](LICENSE), for the whole monorepo (both apps). Copyright (c) 2026 Arnin Aaron Mendoza.
 
 ---
 

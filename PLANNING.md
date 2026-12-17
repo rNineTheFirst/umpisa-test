@@ -24,7 +24,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | Routing | React Router, declarative mode |
 | Backend | NestJS + TypeScript (`umpisa-test-be`) |
 | Database | MySQL 8.4, hosted on my server (see Database) |
-| Tests | Vitest in both apps |
+| Tests | Vitest in both apps (frontend: Testing Library + jsdom) |
 | Containers | Frontend and backend only. The database is not run in Docker. Built 2026-12-17: one root `Dockerfile` (stages `deps`, `db-tunnel`, `dev`, `api`, `web`), `compose.yaml` for production (`docker compose up --build`: compiled API, frontend served by nginx) and `compose.dev.yaml` for dev (`docker compose -f compose.dev.yaml up --build`: Vite and `nest start --watch` with the source mounted, polling for changes). The tunnel runs in its own `db-tunnel` container; the API reaches it at `db-tunnel:3307`. Host ports 3000/3001 by default, `WEB_PORT` / `API_HOST_PORT` to change them. |
 | Monorepo | npm workspaces + Turborepo (`turbo` 2.11.16), set up by the AI with full control while I was away (2026-12-17). Root `npm install` installs both apps; root `npm run dev` runs both (`turbo run dev`). One `package-lock.json` at the root. |
 
@@ -88,7 +88,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
   - A new password that is too long once normalised: `400` with `New password is too long`.
 - A `DELETED` user's existing session ends on their next request.
 - Expired sessions are deleted each time a new session is created (in the MySQL session store's `createSession`).
-- ~~`npm test` and `npm run test:e2e` fail with "No test files found" until tests are written; left that way on purpose.~~ Since 2026-12-17 (fast-mode clean-up), `npm test` runs focused unit tests beside the code (`*.spec.ts`): display names, image type detection, the delete/edit rules, and the transaction wrapper. `npm run test:e2e` still has no tests. The logged-in flows were checked once against the running API with a throwaway account (`ai_test`, set to DELETED afterwards).
+- ~~`npm test` and `npm run test:e2e` fail with "No test files found" until tests are written; left that way on purpose.~~ Since 2026-12-17 (fast-mode clean-up), `npm test` runs focused unit tests beside the code (`*.spec.ts`): display names, image type detection, the delete/edit rules, and the transaction wrapper. Completed later on 2026-12-17 (AI-generated at my request, made to test real behaviour): API controllers and services with mocked repositories (67 tests), and frontend components and pages with Vitest + Testing Library + jsdom (47 tests, `*.test.ts(x)`). `npm run test:e2e` still has no tests. The logged-in flows were checked once against the running API with a throwaway account (`ai_test`, set to DELETED afterwards).
 - Field rules:
   - Login: `username` a non-empty string, at most 50 characters; `password` a non-empty string, at most 4096 UTF-8 bytes (`PasswordHasher`'s limit).
   - Profile settings: every field optional, at least one. `fName` and `lName` trimmed, 1–100 characters; `mName` up to 100 (empty saves as NULL); `bio` up to 160 characters (empty saves as NULL); `nameFormat` `FULL`, `DEFAULT` or `COMPACT`; `isPrivate` a boolean.
@@ -104,7 +104,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - ~~Feed (`/`): one line from `const [isLoggedIn, setIsLoggedIn] = useState(false)`, updated during render from the shared user: `Logged in as <username>` or `Not logged in`.~~ Removed 2026-12-17 (the feed is built).
 - `TEMP` banner: `src/components/TempBanner/TempBanner.tsx`, ninesync `Banner` (tone warning, title `You are using a temporary password`, action `Change password` to `/settings/password`; hidden there).
 - Navigation: `src/components/AppNav/AppNav.tsx`, a layout route around `/`, `/profile/:username` and `/settings/*` (not `/login`).
-  - Laid out after rnine.dev, not with `AppShell` (I don't want a collapsing menu): the `Wordmark` "Genesees" (a word play on Genesis and Sees) fixed in the top-left corner; the menu fixed in place, in a centred group with the page to its right. Below 900px (ninesync's md breakpoint) the menu sits above the page.
+  - Laid out after rnine.dev, not with `AppShell` (I don't want a collapsing menu): the `Wordmark` "GeneSees" (a word play on Genesis and Sees; written "Genesees" until 2026-12-17) fixed in the top-left corner; the menu fixed in place, in a centred group with the page to its right. Below 900px (ninesync's md breakpoint) the menu sits above the page.
   - ninesync `MenuRail` + `Divider` + a second `MenuRail`. Logged in: Feed, Profile, Settings | Log out. Logged out: Feed | Log in.
   - A `Divider` between Feed and Profile/Settings. Profile, Settings and that divider slide up under Feed on log out and back down on log in (custom CSS in `AppNav.scss`; ninesync has no animation for this). They are a separate `MenuRail`, so they're numbered 01, 02.
 - Login button while sending: `Logging in...`.
@@ -114,6 +114,10 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - ninesync's mood boot script is put first in `index.html`'s `<head>` by a small Vite plugin (`vite.config.ts`, from `@rnine/ninesync/pages`), so the first paint has the saved theme.
 - The theme toggle sits above sticky bars (the profile banner no longer covers it).
 - Counts read "1 comment" / "2 comments" (and shares).
+- Form validation (2026-12-17, after the e2e run): Login, Change password, Profile settings, the composer, Edit post and comments. While a form is invalid its submit button is disabled; a field shows its error after it's been left, then follows the typing. Names and usernames: length checks only. Login only checks the fields aren't empty. New passwords need at least 8 characters, a lowercase and an uppercase letter, a number and a special character (anything that isn't a letter or a number), checked in the form and enforced by the API.
+- Unknown addresses show a "Page not found" page (inside the main layout, with a button back to the feed); unknown Settings and Dashboard addresses go to the first tab/item the user can open. The login card has a "Back to the feed" link.
+- A TEMP login goes to `/settings/password` (the login page has one redirect that depends on the status). Paging in Users and Audit logs no longer jumps back to page 1 when used right after opening (the page resets only when the applied search text changes).
+- End-to-end tests (Playwright, `npm run test:e2e`, in `e2e/`) cover every area as each demo account, `demo_temp` and Root, written and run by AI subagents in parallel against the Docker app.
 - The page always keeps room for its scrollbar (`scrollbar-gutter: stable` on `html`, in `main.scss`), so the layout doesn't shift when the scrollbar appears.
 - Theme toggle: ninesync's `MoodToggle` as it is (Auto, which follows the system, Light, Dark), fixed in the top-right corner on every page. It remembers the choice in the browser (localStorage and a cookie), not in the user's account.
 - A logged-in user who opens `/login` is redirected to `/`. `/login` waits for the first `GET /api/auth/me` (a ninesync `Skeleton` meanwhile), so the form doesn't flash before the redirect.
@@ -207,7 +211,7 @@ The package types user IDs as strings (`userId: string`), so the backend convert
   - Password from `DB_ROOT_TEMP_PASSWORD` in `.env`.
   - If `root` already exists, the script asks for confirmation: yes resets the password from `.env`, sets `user_status` back to `TEMP` and ends all of root's sessions; anything else stops with nothing changed.
 - Other accounts are created by hand with MySQL queries.
-- Demo accounts for graders (2026-12-17): `demo_user` (USER), `demo_mod` (MODERATOR), `demo_admin` (ADMIN), all `NORMAL`, created or reset by `npm run db:demo` with one password each from `.env` (`DB_DEMO_USER_PASSWORD`, `DB_DEMO_MOD_PASSWORD`, `DB_DEMO_ADMIN_PASSWORD`; the AI generated the values into my `.env`). Already created on the database.
+- Demo accounts for graders (2026-12-17): `demo_user` (USER), `demo_mod` (MODERATOR), `demo_admin` (ADMIN), all `NORMAL`, and (added later for the e2e tests) `demo_temp` (USER, `TEMP`, `DB_DEMO_TEMP_PASSWORD`), created or reset by `npm run db:demo` with one password each from `.env` (`DB_DEMO_USER_PASSWORD`, `DB_DEMO_MOD_PASSWORD`, `DB_DEMO_ADMIN_PASSWORD`; the AI generated the values into my `.env`). Already created on the database.
 - On first login, the user must change their password. This includes Root.
   - Until it's changed, the account's `user_status` is `TEMP`, and a banner asks the user to change their temporary password.
   - The change happens at `/settings/password` (the only Settings tab a `TEMP` user can open).

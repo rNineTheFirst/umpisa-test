@@ -1,0 +1,2 @@
+import { apiAs, ok } from './support';
+(async()=>{ for (const a of ['admin','mod'] as const){ const api=await apiAs(a); const r:any=await ok(await api.get('audit-logs?pageSize=50')); console.log(a,r.total, JSON.stringify(r.items.slice(0,6)), [...new Set(r.items.map((i:any)=>i.actorRole))]); const u:any=await ok(await (await apiAs('admin')).get('users?pageSize=50')); console.log(JSON.stringify(u)); } })();

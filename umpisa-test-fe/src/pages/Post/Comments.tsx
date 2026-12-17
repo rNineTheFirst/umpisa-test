@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Alert, Avatar, Button, Form, FormActions, FormSubmit, Skeleton, Text, TextArea } from "@rnine/ninesync";
 import { getErrorMessage } from "../../modules/common/helpers";
+import { LIMITS, useTouched, validateRequired } from "../../modules/common/validation";
 import { mediaUrl } from "../../modules/users/api";
 import {
   createComment,
@@ -18,7 +19,7 @@ import PostDate from "../../components/PostDate/PostDate";
 import ReactionPicker from "../../components/Reactions/ReactionPicker";
 import ReactorsModal from "../../components/Reactions/ReactorsModal";
 
-const COMMENT_MAX = 2000;
+const COMMENT_MAX = LIMITS.comment;
 
 /**
  * A post's comments: a form to add one (logged-in, non-TEMP), the list oldest
@@ -32,6 +33,8 @@ const Comments = ({ postId, canWrite, onCountChange }: { postId: number; canWrit
   const [error, setError] = useState<string>();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const { show, touch, reset } = useTouched();
+  const bodyError = validateRequired("Comment", body, COMMENT_MAX);
   const [deleting, setDeleting] = useState<CommentItem | null>(null);
   const [reactors, setReactors] = useState<ReactionTarget | null>(null);
 
@@ -91,6 +94,7 @@ const Comments = ({ postId, canWrite, onCountChange }: { postId: number; canWrit
     try {
       await createComment(postId, body);
       setBody("");
+      reset();
       onCountChange();
       // Show the whole list up to the new comment (it's the last one, oldest first).
       const all: CommentItem[] = [];
@@ -134,11 +138,15 @@ const Comments = ({ postId, canWrite, onCountChange }: { postId: number; canWrit
             label="Add a comment"
             value={body}
             onChange={(e) => setBody(e.target.value)}
+            onBlur={touch("body")}
+            error={show("body", bodyError)}
             maxLength={COMMENT_MAX}
             rows={3}
             required
           />
-          <FormSubmit busyLabel="Posting...">Comment</FormSubmit>
+          <FormSubmit busyLabel="Posting..." disabled={Boolean(bodyError)}>
+            Comment
+          </FormSubmit>
         </Form>
       )}
       <ul className="ump-comments__list">
@@ -192,6 +200,8 @@ const CommentRow = ({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.body);
   const [busy, setBusy] = useState(false);
+  const { show, touch, reset } = useTouched();
+  const textError = validateRequired("Comment", text, COMMENT_MAX);
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -238,6 +248,8 @@ const CommentRow = ({
             hideLabel
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onBlur={touch("text")}
+            error={show("text", textError)}
             maxLength={COMMENT_MAX}
             rows={3}
             required
@@ -248,11 +260,14 @@ const CommentRow = ({
               onClick={() => {
                 setEditing(false);
                 setText(item.body);
+                reset();
               }}
             >
               Cancel
             </Button>
-            <FormSubmit busyLabel="Saving...">Save</FormSubmit>
+            <FormSubmit busyLabel="Saving..." disabled={Boolean(textError)}>
+              Save
+            </FormSubmit>
           </FormActions>
         </Form>
       ) : (

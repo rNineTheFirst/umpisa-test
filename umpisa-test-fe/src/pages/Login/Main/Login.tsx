@@ -1,7 +1,7 @@
 // import React from "react";
 
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   Alert,
   Card,
@@ -17,10 +17,10 @@ import {
 import { useAuth } from "../../../context/auth/useAuth";
 import { login } from "../../../modules/auth/api";
 import { getErrorMessage } from "../../../modules/common/helpers";
+import { LIMITS, useTouched, validateExistingPassword, validateUsername } from "../../../modules/common/validation";
 import "./../Login.scss";
 
 const Login = () => {
-  const navigate = useNavigate();
   const location = useLocation();
   const { user, checked, refreshUser } = useAuth();
   const passwordChanged = (location.state as { passwordChanged?: boolean } | null)
@@ -30,6 +30,9 @@ const Login = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const { show, touch } = useTouched();
+  const usernameError = validateUsername(username);
+  const passwordError = validateExistingPassword("Password", password);
 
   // Not known yet whether someone is logged in: wait, so the form doesn't flash before a redirect.
   if (!checked) {
@@ -39,8 +42,9 @@ const Login = () => {
       </div>
     );
   }
-  // Already logged in: /login isn't for you, go to the feed.
-  if (user && !busy) return <Navigate to="/" replace />;
+  // Logged in (already, or just now after submitting): /login isn't for you. The one redirect:
+  // a TEMP account must set its own password first, everyone else goes to the feed.
+  if (user) return <Navigate to={user.user_status === "TEMP" ? "/settings/password" : "/"} replace />;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -48,8 +52,7 @@ const Login = () => {
     setBusy(true);
     try {
       await login(username, password);
-      const user = await refreshUser();
-      navigate(user?.user_status === "TEMP" ? "/settings/password" : "/");
+      await refreshUser();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -71,6 +74,9 @@ const Login = () => {
               label="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              onBlur={touch("username")}
+              error={show("username", usernameError)}
+              maxLength={LIMITS.username}
               autoComplete="username"
             ></TextField>
             <TextField
@@ -78,10 +84,17 @@ const Login = () => {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onBlur={touch("password")}
+              error={show("password", passwordError)}
               autoComplete="current-password"
             ></TextField>
-            <FormSubmit busyLabel="Logging in...">Submit</FormSubmit>
+            <FormSubmit busyLabel="Logging in..." disabled={Boolean(usernameError || passwordError)}>
+              Submit
+            </FormSubmit>
           </Form>
+          <Text variant="body-sm" tone="muted">
+            <Link to="/">Back to the feed</Link>
+          </Text>
         </Card>
       </Stack>
     </Container>
