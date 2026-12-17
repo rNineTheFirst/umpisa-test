@@ -1,0 +1,63 @@
+// Starting values, to be tuned.
+.ump-profile-settings {
+  display: grid;
+  gap: var(--r9-space-6);
+}
+
+.ump-profile-settings__images {
+  display: grid;
+  gap: var(--r9-space-3);
+}
+
+// The cover and the avatar are buttons that open the file picker.
+.ump-profile-settings__cover,
+.ump-profile-settings__avatar {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--r9-accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.6;
+  }
+}
+
+.ump-profile-settings__cover {
+  display: grid;
+  place-items: center;
+  height: 160px;
+  overflow: hidden;
+  background: var(--r9-surface-raised);
+  border: 1px dashed var(--r9-line-strong);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.ump-profile-settings__avatar {
+  justify-self: start;
+  border-radius: var(--r9-radius-full);
+}
+
+.ump-profile-settings__image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--r9-space-2);
+}
+
+.ump-profile-settings__format {
+  display: grid;
+  gap: var(--r9-space-2);
+}

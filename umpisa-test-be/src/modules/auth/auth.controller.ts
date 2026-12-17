@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
 import { CurrentUser, PasswordHasher, Public, SignInService } from '@nestjs/authentication';
+import { AuditRepository } from '../audit/audit.repository.js';
 import type { AuthUser } from './auth-user.js';
 import { LoginDto } from './dto/login.dto.js';
 import { UsersRepository } from './users.repository.js';
@@ -10,6 +11,7 @@ export class AuthController {
     private readonly users: UsersRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly signInService: SignInService,
+    private readonly audit: AuditRepository,
   ) {}
 
   /** POST /api/auth/login */
@@ -21,10 +23,21 @@ export class AuthController {
     // verify() also runs for an unknown username, so the response time doesn't reveal which exist.
     const valid = await this.passwordHasher.verify(body.password, found?.password);
     if (!valid || !found || found.user_status === 'DELETED') {
+      // Logged with no actor, whether or not the username exists.
+      await this.audit.log({
+        actor: null,
+        action: 'auth.login_failed',
+        details: { username: body.username },
+      });
       throw new UnauthorizedException('Invalid username or password');
     }
 
     await this.signInService.signIn(String(found.id), { method: 'password' });
+    await this.audit.log({
+      actor: { id: found.id, role: found.role },
+      action: 'auth.login',
+      targetId: found.id,
+    });
     return {
       id: found.id,
       username: found.username,
@@ -36,8 +49,13 @@ export class AuthController {
   /** POST /api/auth/logout: ends this browser's session and clears its cookie. */
   @Post('logout')
   @HttpCode(204)
-  async logout() {
+  async logout(@CurrentUser() user: AuthUser) {
     await this.signInService.signOut();
+    await this.audit.log({
+      actor: { id: user.id, role: user.role },
+      action: 'auth.logout',
+      targetId: user.id,
+    });
   }
 
   /** GET /api/auth/me */
@@ -51,8 +69,11 @@ export class AuthController {
       f_name: user.f_name,
       m_name: user.m_name,
       l_name: user.l_name,
+      name_format: user.name_format,
       bio: user.bio,
       is_private: user.is_private,
+      has_avatar: user.has_avatar,
+      has_cover: user.has_cover,
     };
   }
 }

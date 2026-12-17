@@ -3,6 +3,10 @@ import { api } from "../common/helpers";
 
 export type Role = "USER" | "MODERATOR" | "ADMIN" | "ROOT";
 export type UserStatus = "TEMP" | "NORMAL" | "DELETED";
+export type NameFormat = "FULL" | "DEFAULT" | "COMPACT";
+
+/** Highest last. The API decides by the roles table's levels; this order is only for what the UI offers. */
+export const ROLE_ORDER: Role[] = ["USER", "MODERATOR", "ADMIN", "ROOT"];
 
 /** What GET /api/auth/me returns. */
 export interface User {
@@ -13,8 +17,11 @@ export interface User {
   f_name: string;
   m_name: string | null;
   l_name: string;
+  name_format: NameFormat;
   bio: string | null;
   is_private: boolean;
+  has_avatar: boolean;
+  has_cover: boolean;
 }
 
 /** What POST /api/auth/login returns. */
@@ -45,14 +52,31 @@ export async function logout() {
 /** The account created by `npm run db:root`: always private (the API refuses to make it public). */
 export const ROOT_USERNAME = "root";
 
-/** What PATCH /api/account/profile takes. Only privacy for now. */
+/** What PATCH /api/account/profile takes: only the fields sent are saved. */
 export interface ProfileSettings {
-  isPrivate: boolean;
+  fName?: string;
+  mName?: string;
+  lName?: string;
+  bio?: string;
+  nameFormat?: NameFormat;
+  isPrivate?: boolean;
 }
 
-/** PATCH /api/account/profile: 403 when the root account asks to be public. */
+/** PATCH /api/account/profile: 403 when the root account asks to be public, or for TEMP users. */
 export async function updateProfile(settings: ProfileSettings) {
   await api.patch("/account/profile", settings);
+}
+
+/** PUT /api/account/avatar or /cover (multipart, field `file`). */
+export async function uploadImage(kind: "avatar" | "cover", file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  await api.put(`/account/${kind}`, form);
+}
+
+/** DELETE /api/account/avatar or /cover. */
+export async function removeImage(kind: "avatar" | "cover") {
+  await api.delete(`/account/${kind}`);
 }
 
 /** PATCH /api/account/password: also ends all of the user's sessions. */

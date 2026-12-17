@@ -1,0 +1,7 @@
+// Top-right corner, opposite the wordmark (top-left).
+.ump-theme-toggle {
+  position: fixed;
+  top: var(--r9-space-4);
+  right: var(--r9-space-4);
+  z-index: var(--r9-z-raised);
+}

@@ -47,6 +47,21 @@ CREATE TABLE IF NOT EXISTS sessions (
   CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
 );
 
+-- Every create, update and delete, plus logins (also failed ones) and logouts.
+-- Each role sees the entries of its own role and the roles below it (by actor_role,
+-- the actor's role at the time); entries with no actor (failed logins) are for Admin and Root.
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  created_at  DATETIME(3)  NOT NULL,
+  actor_id    INT UNSIGNED NULL,                -- NULL for a failed login
+  actor_role  ENUM('USER', 'MODERATOR', 'ADMIN', 'ROOT') NULL,  -- role at the time
+  action      VARCHAR(50)  NOT NULL,            -- e.g. auth.login, users.role.update
+  target_id   INT UNSIGNED NULL,                -- the user acted on
+  details     JSON NULL,                        -- { before, after } of changed fields; { username } for a failed login
+  CONSTRAINT fk_audit_logs_actor FOREIGN KEY (actor_id) REFERENCES users (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_audit_logs_target FOREIGN KEY (target_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
 -- Added 2026-12-17 (profile step), for a users table created before then.
 -- Already run on the app's database; running it again fails with "Duplicate column name".
 -- ALTER TABLE users

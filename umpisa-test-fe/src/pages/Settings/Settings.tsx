@@ -1,52 +1,41 @@
-import { useState, type FormEvent } from "react";
-import { Alert, Form, FormSubmit, Switch, Text } from "@rnine/ninesync";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
+import { Tabs, Text } from "@rnine/ninesync";
 import { useAuth } from "../../context/auth/useAuth";
-import { ROOT_USERNAME, updateProfile } from "../../modules/auth/api";
-import { getErrorMessage } from "../../modules/common/helpers";
+import { canSeeDashboard, firstSettingsPath, isTemp } from "./access";
 
 /**
- * /settings (logged-in users only, through RequireAuth). For now: the
- * private-profile switch, saved with a Save button. The root account is
- * always private: its switch is on and disabled, and the API refuses too.
+ * /settings (logged-in users only, through RequireAuth): tabs, each its own
+ * sub-path. TEMP users can only open Password; the others are disabled.
+ * Dashboard is hidden for USER accounts.
  */
 const Settings = () => {
-  const { user, refreshUser } = useAuth();
-  const isRoot = user?.username === ROOT_USERNAME;
-  const [isPrivate, setIsPrivate] = useState(isRoot || Boolean(user?.is_private));
-  const [error, setError] = useState<string>();
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  if (!user) return null; // RequireAuth already sent logged-out visitors away
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(undefined);
-    setSaved(false);
-    setBusy(true);
-    try {
-      await updateProfile({ isPrivate });
-      await refreshUser();
-      setSaved(true);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const temp = isTemp(user);
+  const tabs = [
+    { id: "profile", label: "Profile", disabled: temp },
+    { id: "privacy", label: "Privacy", disabled: temp },
+    { id: "password", label: "Password", disabled: false },
+    ...(canSeeDashboard(user) ? [{ id: "dashboard", label: "Dashboard", disabled: temp }] : []),
+  ];
+  const active = pathname.split("/")[2];
+  const current = tabs.find((tab) => tab.id === active);
+
+  // /settings itself, an unknown tab, or one this user can't open.
+  if (!current || current.disabled) return <Navigate to={firstSettingsPath(user)} replace />;
 
   return (
     <>
       <Text variant="h1">Settings</Text>
-      {saved && <Alert tone="success" title="Settings saved" onDismiss={() => setSaved(false)} />}
-      <Form onSubmit={handleSubmit} error={error} busy={busy}>
-        <Switch
-          label="Private profile"
-          description={isRoot ? "The root account is always private" : undefined}
-          checked={isPrivate}
-          disabled={isRoot}
-          onChange={(e) => setIsPrivate(e.target.checked)}
-        />
-        <FormSubmit busyLabel="Saving...">Save</FormSubmit>
-      </Form>
+      <Tabs
+        label="Settings"
+        value={current.id}
+        onChange={(id) => navigate(`/settings/${id}`)}
+        items={tabs.map((tab) => ({ ...tab, content: tab.id === current.id ? <Outlet /> : null }))}
+      />
     </>
   );
 };

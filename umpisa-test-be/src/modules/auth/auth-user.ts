@@ -1,5 +1,6 @@
 export type Role = 'USER' | 'MODERATOR' | 'ADMIN' | 'ROOT';
 export type UserStatus = 'TEMP' | 'NORMAL' | 'DELETED';
+export type NameFormat = 'FULL' | 'DEFAULT' | 'COMPACT';
 
 /** The account created by `npm run db:root`. It is always private, whatever `is_private` says. */
 export const ROOT_USERNAME = 'root';
@@ -16,8 +17,11 @@ export interface AuthUser {
   f_name: string;
   m_name: string | null;
   l_name: string;
+  name_format: NameFormat;
   bio: string | null;
   is_private: boolean;
+  has_avatar: boolean;
+  has_cover: boolean;
 }
 
 declare module '@nestjs/authentication' {

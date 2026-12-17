@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
-import { Alert, Divider, MenuRail, Progress, Skeleton, Stack, Wordmark } from "@rnine/ninesync";
+import { Alert, Button, Divider, MenuRail, Modal, Progress, Skeleton, Stack, Text, Wordmark } from "@rnine/ninesync";
 import { useAuth } from "../../context/auth/useAuth";
 import { logout } from "../../modules/auth/api";
 import { getErrorMessage } from "../../modules/common/helpers";
@@ -17,11 +17,12 @@ const PATHS: Record<string, string> = {
 /**
  * The app's layout for the main pages, after rnine.dev: the wordmark fixed in
  * the top-left corner, and a centred group of a fixed menu and the page.
- * Logged in: Feed, Profile, Settings, a divider, Log out.
+ * Logged in: Feed, Profile, Settings, a divider, Log out (asks first, in a Modal).
  * Logged out: Feed, a divider, Log in. Profile and Settings, with the divider
  * above them, slide up under Feed on log out and back down on log in.
  * Below 900px (ninesync's md breakpoint) the menu sits above the page.
- * Profile is active on any /profile/:username page, not only the user's own.
+ * Profile is active on any /profile/:username page, not only the user's own;
+ * Settings on /settings and every tab under it.
  */
 const AppNav = () => {
   const navigate = useNavigate();
@@ -29,6 +30,7 @@ const AppNav = () => {
   const { user, checked, clearUser } = useAuth();
   const [error, setError] = useState<string>();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
 
   const feedItems = [{ key: "feed", label: "Feed" }];
   // Always rendered, so they can slide up under Feed on log out and back down on log in.
@@ -39,9 +41,11 @@ const AppNav = () => {
   const endItems = user ? [{ key: "logout", label: "Log out" }] : [{ key: "login", label: "Log in" }];
   const activeKey = pathname.startsWith("/profile/")
     ? "profile"
-    : (Object.keys(PATHS).find((key) => PATHS[key] === pathname) ?? null);
+    : pathname.startsWith("/settings")
+      ? "settings"
+      : (Object.keys(PATHS).find((key) => PATHS[key] === pathname) ?? null);
 
-  const handleSelect = async (key: string) => {
+  const handleSelect = (key: string) => {
     if (key === "profile") {
       if (user) navigate(`/profile/${encodeURIComponent(user.username)}`);
       return;
@@ -50,6 +54,12 @@ const AppNav = () => {
       navigate(PATHS[key]);
       return;
     }
+    if (!loggingOut) setConfirmingLogout(true);
+  };
+
+  /** After "Log out" in the dialog: it closes at once, and the menu's Progress shows while the request runs. */
+  const handleLogout = async () => {
+    setConfirmingLogout(false);
     if (loggingOut) return;
     setError(undefined);
     setLoggingOut(true);
@@ -116,6 +126,24 @@ const AppNav = () => {
           )}
         </main>
       </div>
+      <Modal
+        isOpen={confirmingLogout}
+        onClose={() => setConfirmingLogout(false)}
+        title="Log out?"
+        showCloseButton
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmingLogout(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void handleLogout()}>
+              Log out
+            </Button>
+          </>
+        }
+      >
+        <Text>Are you sure you want to log out?</Text>
+      </Modal>
     </>
   );
 };

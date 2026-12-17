@@ -49,7 +49,7 @@ const Login = () => {
     try {
       await login(username, password);
       const user = await refreshUser();
-      navigate(user?.user_status === "TEMP" ? "/change-password" : "/");
+      navigate(user?.user_status === "TEMP" ? "/settings/password" : "/");
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

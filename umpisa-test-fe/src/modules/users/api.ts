@@ -1,6 +1,6 @@
 import { isAxiosError } from "axios";
 import { api } from "../common/helpers";
-import type { Role } from "../auth/api";
+import type { Role, UserStatus } from "../auth/api";
 
 /** What GET /api/users/:username returns. */
 export interface Profile {
@@ -38,4 +38,29 @@ export async function getProfile(username: string): Promise<ProfileResult> {
 /** The address of a user's avatar or cover image, for an <img> src. */
 export function mediaUrl(username: string, kind: "avatar" | "cover") {
   return `${api.defaults.baseURL}/users/${encodeURIComponent(username)}/${kind}`;
+}
+
+/** A row of GET /api/users. */
+export interface UserListItem {
+  id: number;
+  username: string;
+  displayName: string;
+  role: Role;
+  userStatus: UserStatus;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+}
+
+/** GET /api/users: Admin and Root. */
+export async function listUsers(params: { search?: string; page: number; pageSize: number }) {
+  const { data } = await api.get<Page<UserListItem>>("/users", { params });
+  return data;
+}
+
+/** PATCH /api/users/:id/role */
+export async function updateRole(id: number, role: Role) {
+  await api.patch(`/users/${id}/role`, { role });
 }

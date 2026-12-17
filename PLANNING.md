@@ -40,7 +40,12 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | `POST` | `/api/auth/logout` | Logged in | nothing | `204`; ends this browser's session (`signInService.signOut()`) |
 | `GET` | `/api/auth/me` | Logged in, including `TEMP` users | nothing | `{ id, username, role, user_status, f_name, m_name, l_name, bio, is_private }`; `401` if not logged in |
 | `PATCH` | `/api/account/password` | Logged in, including `TEMP` users | `{ currentPassword, newPassword }` | `204`; hashes and saves the new password, sets `user_status` to `NORMAL`, ends all of the user's sessions (`signInService.signOutEverywhere(userId)`) |
-| `PATCH` | `/api/account/profile` | Logged in | `{ isPrivate }` (required boolean, for now the only field) | `204`; saves the profile settings; `403` `The root account is always private` when the root account sends `isPrivate: false` |
+| `PATCH` | `/api/account/profile` | Logged in, not `TEMP` | `{ fName?, mName?, lName?, bio?, nameFormat?, isPrivate? }` (at least one) | `204`; saves the fields sent; `403` `The root account is always private` when the root account sends `isPrivate: false`; `400` `Nothing to update` for an empty body |
+| `PUT` | `/api/account/avatar`, `/api/account/cover` | Logged in, not `TEMP` | `multipart/form-data`, field `file` | `204`; the type is read from the file's bytes (PNG, JPEG, WebP, GIF), not the browser's; `400` for another type or no file; over 10 MB is refused by multer |
+| `DELETE` | `/api/account/avatar`, `/api/account/cover` | Logged in, not `TEMP` | nothing | `204`; removes the image (nothing logged when there was none) |
+| `GET` | `/api/users` | Admin and Root, not `TEMP` | query `search?`, `page?`, `pageSize?` (10, 20 or 50; default 20) | `{ items: [{ id, username, displayName, role, userStatus }], total }`; everyone, `DELETED` included, by username; `search` matches part of the username or any name |
+| `PATCH` | `/api/users/:id/role` | Admin and Root, not `TEMP` | `{ role }` (`USER`, `MODERATOR` or `ADMIN`; never `ROOT`) | `204`; `403` for your own role, Root's role, a user not below you, or a role not below yours; `400` for the role they already have |
+| `GET` | `/api/audit-logs` | Moderator and up, not `TEMP` | query `action?`, `actor?` (part of the username), `page?`, `pageSize?` | `{ items: [{ id, createdAt, actor, actorRole, action, target, details }], total }`, newest first, only the entries the viewer may see |
 | `GET` | `/api/users/:username` | Anyone (`@Authenticate({ optional: true })`); a private profile needs a logged-in user | nothing | `{ id, username, displayName, role, bio, isPrivate, hasAvatar, hasCover }`; `401` `This profile is private` for a private profile when not logged in; `404` `Profile not found` for an unknown or `DELETED` user |
 | `GET` | `/api/users/:username/avatar` | Same as the profile | nothing | The image bytes with the stored MIME type as `Content-Type`; same `401`/`404` as the profile; `404` `No image` when not set |
 | `GET` | `/api/users/:username/cover` | Same as the profile | nothing | As `/avatar`, for the cover image |
@@ -51,7 +56,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - Env variable names are grouped by prefix: `DB_` for the database (including the tunnel and the Root script), `API_` for the backend server, and `VITE_` (required by Vite) for the frontend.
   - Backend: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET`, `DB_ROOT_TEMP_PASSWORD`, `API_PORT`, `API_FE_ORIGIN`.
   - Frontend: `VITE_API_URL`.
-- NestJS modules: `DatabaseModule` (mysql2 connection pool), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`), `UsersModule` (`/api/users`, profiles).
+- NestJS modules: `DatabaseModule` (mysql2 connection pool), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`), `UsersModule` (`/api/users`, profiles and the Users dashboard), `AuditModule` (`/api/audit-logs`, and writing entries), `RolesModule` (role levels from the `roles` table).
 - The API loads `.env` with `@nestjs/config`.
 - Session lifetimes: the `@nestjs/authentication` defaults (7 days absolute, 1 day idle).
 - The frontend reaches the API through CORS:
@@ -60,7 +65,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - CSRF protection is on: `app.enableCsrfProtection()` with the frontend's origin as a trusted origin.
 - Request bodies are validated with Nest's `ValidationPipe` and DTO classes (`class-validator`, `class-transformer`), with `whitelist` and `forbidNonWhitelisted` on and `transform` off.
 - Routes get `/api` from `app.setGlobalPrefix('api')`; controllers use `@Controller('auth')` and `@Controller('account')`.
-- Module folders: `src/modules/<module>` (`database`, `auth`, `account`, `users`). The starter sample (`AppController`, `AppService`, their spec and the e2e test) is removed.
+- Module folders: `src/modules/<module>` (`database`, `auth`, `account`, `users`, `audit`, `roles`). The starter sample (`AppController`, `AppService`, their spec and the e2e test) is removed.
 - Responses and errors:
   - `role` in responses is the role name only (`ROOT`, …). `is_private` is sent as `true`/`false`.
   - Login: `401` with `Invalid username or password` for a wrong username, a wrong password, or a `DELETED` user.
@@ -71,7 +76,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - `npm test` and `npm run test:e2e` fail with "No test files found" until tests are written; left that way on purpose.
 - Field rules:
   - Login: `username` a non-empty string, at most 50 characters; `password` a non-empty string, at most 4096 UTF-8 bytes (`PasswordHasher`'s limit).
-  - Profile settings: `isPrivate` a required boolean (made optional when more fields are added).
+  - Profile settings: every field optional, at least one. `fName` and `lName` trimmed, 1–100 characters; `mName` up to 100 (empty saves as NULL); `bio` up to 160 characters (empty saves as NULL); `nameFormat` `FULL`, `DEFAULT` or `COMPACT`; `isPrivate` a boolean.
   - Password change: `currentPassword` as login's `password`; `newPassword` at least 8 characters and at most 4096 UTF-8 bytes, and different from `currentPassword`.
 - Until 2026-12-16 I wrote the code with the AI guiding. From then on, see "How the work is done" at the top.
 
@@ -79,17 +84,19 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 
 - HTTP: `axios`. The shared instance is in `src/modules/common/helpers.ts` (base URL from `VITE_API_URL`, sends cookies); the API calls are in `src/modules/auth/api.ts`.
 - The logged-in user is shared app-wide: `AuthProvider` in `src/context/auth/AuthContext.tsx` (the context object itself is in `src/modules/auth/helpers.ts`), read with `useAuth()`. It is filled from `GET /api/auth/me` when the app loads, and again right after a login.
-- Login (`/login`): on success, `TEMP` users go to `/change-password`, everyone else to `/`. Errors show in the form's error alert. While sending, the form is busy (`FormSubmit`).
-- Change password (`/change-password`): Old, New and Repeat password are always shown. New and Repeat must match (`Passwords do not match`, checked in the browser). Errors show in the form's error alert. On success the user is sent to `/login`, which shows `Password changed. Log in with your new password.`
+- Login (`/login`): on success, `TEMP` users go to `/settings/password`, everyone else to `/`. Errors show in the form's error alert. While sending, the form is busy (`FormSubmit`).
+- Change password (moved on 2026-12-17 from its own `/change-password` page into Settings, `/settings/password`): Old, New and Repeat password are always shown. New and Repeat must match (`Passwords do not match`, checked in the browser). Errors show in the form's error alert. On success the user is sent to `/login`, which shows `Password changed. Log in with your new password.`
 - Feed (`/`): one line from `const [isLoggedIn, setIsLoggedIn] = useState(false)`, updated during render from the shared user: `Logged in as <username>` or `Not logged in`.
-- `TEMP` banner: `src/components/TempBanner/TempBanner.tsx`, ninesync `Banner` (tone warning, title `You are using a temporary password`, action `Change password` to `/change-password`).
-- Navigation: `src/components/AppNav/AppNav.tsx`, a layout route around `/`, `/profile/:username` and `/settings` (not `/login` or `/change-password`).
+- `TEMP` banner: `src/components/TempBanner/TempBanner.tsx`, ninesync `Banner` (tone warning, title `You are using a temporary password`, action `Change password` to `/settings/password`; hidden there).
+- Navigation: `src/components/AppNav/AppNav.tsx`, a layout route around `/`, `/profile/:username` and `/settings/*` (not `/login`).
   - Laid out after rnine.dev, not with `AppShell` (I don't want a collapsing menu): the `Wordmark` "Genesees" (a word play on Genesis and Sees) fixed in the top-left corner; the menu fixed in place, in a centred group with the page to its right. Below 900px (ninesync's md breakpoint) the menu sits above the page.
   - ninesync `MenuRail` + `Divider` + a second `MenuRail`. Logged in: Feed, Profile, Settings | Log out. Logged out: Feed | Log in.
   - A `Divider` between Feed and Profile/Settings. Profile, Settings and that divider slide up under Feed on log out and back down on log in (custom CSS in `AppNav.scss`; ninesync has no animation for this). They are a separate `MenuRail`, so they're numbered 01, 02.
 - Login button while sending: `Logging in...`.
+  - Log out first asks in a ninesync `Modal` (added in ninesync 0.10.0): title "Log out?", body "Are you sure you want to log out?", buttons Cancel (ghost) and Log out (primary); the backdrop, Escape and the × button also cancel. On Log out the dialog closes at once and the menu's `Progress` shows.
   - Log out calls `POST /api/auth/logout`, clears the shared user and goes to `/`. If it fails, a danger `Alert` with the error shows above the page.
-- `/settings`: for now only a `Switch` "Private profile" in a `Form`, saved with a Save button (`Saving...` while sending), then a success `Alert` "Settings saved"; errors in the form's error alert. For the root account the switch is on and disabled, with the description "The root account is always private".
+- `/settings`: see Screens, 4. Settings.
+- Theme toggle: ninesync's `MoodToggle` as it is (Auto, which follows the system, Light, Dark), fixed in the top-right corner on every page. It remembers the choice in the browser (localStorage and a cookie), not in the user's account.
 - A logged-in user who opens `/login` is redirected to `/`. `/login` waits for the first `GET /api/auth/me` (a ninesync `Skeleton` meanwhile), so the form doesn't flash before the redirect.
 - `/settings` is guarded by `src/components/RequireAuth/RequireAuth.tsx` (a layout route inside `AppNav`): logged-out users are redirected to `/`. It also waits for the first `/me`, with a `Skeleton`.
 - Loading indicators:
@@ -97,9 +104,9 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
   - First `GET /api/auth/me`: the menu column and the page area show a ninesync `Skeleton` until it answers (no logged-out menu shown first).
   - Log out: an indeterminate ninesync `Progress` labelled `Logging out`, under the menu, while the request runs.
 - The `TEMP` banner sits at the top of the page area, to the right of the menu (inside `AppNav`), not above the whole app.
-- `dompurify`: `@rnine/core` 0.9.0 pins 3.2.6, which has advisories. Fixed both ways: an npm `overrides` entry in `umpisa-test-fe/package.json` forces 3.5.1 now; I'll also update it in `@rnine/core` and drop the override after that release.
+- `dompurify`: `@rnine/core` 0.9.0 pins 3.2.6, which has advisories. Fixed both ways: an npm `overrides` entry (moved to the root `package.json` with the monorepo) forced 3.5.1; `@rnine/core` 0.10.0 depends on `^3.5.1`, so the override was dropped on 2026-12-17.
 - The login card has a `Divider` after its title.
-- `@rnine/ninesync` 0.9.0 (adds `Banner` and `Divider`).
+- `@rnine/ninesync` 0.9.0 (adds `Banner` and `Divider`); upgraded to 0.10.0, pinned (adds its own `Modal`), on 2026-12-17.
 - Frontend dev server port: `3000` (`vite.config.ts`).
 
 ## Auth
@@ -183,7 +190,7 @@ The package types user IDs as strings (`userId: string`), so the backend convert
 - Other accounts are created by hand with MySQL queries.
 - On first login, the user must change their password. This includes Root.
   - Until it's changed, the account's `user_status` is `TEMP`, and a banner asks the user to change their temporary password.
-  - The change happens at `/change-password`.
+  - The change happens at `/settings/password` (the only Settings tab a `TEMP` user can open).
   - Once the password is changed, `user_status` becomes `NORMAL`. The account's role stays as it was.
   - After changing it, the user goes back to `/login` to log in.
 - Sign-up is not part of the base app (see Nice-to-haves).
@@ -265,6 +272,16 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
 - **Dashboard tab** (higher roles only), with a nav bar on the left:
   - **Users:** for changing roles. Hidden from Moderators.
   - **Audit logs**
+- Built 2026-12-17 as ninesync `Tabs`, each tab its own sub-path: **Profile** (`/settings/profile`), **Privacy** (`/settings/privacy`), **Password** (`/settings/password`), **Dashboard** (`/settings/dashboard`). `/settings` opens the first tab the user can use.
+  - `TEMP` users: only Password; the other tabs are shown disabled.
+  - Dashboard: hidden for `USER`; Moderators see only Audit logs.
+- **Profile:** click the cover or the avatar to pick a new image (PNG, JPEG, WebP or GIF, up to 10 MB); it uploads right away. A Remove button for each set image. Then First name and Last name (required), Middle name, Name format (`SegmentedControl` Full / Default / Compact, with a "Shown as" preview), Bio (160 characters), saved with a Save button and a success `Alert` "Profile saved". The username isn't editable.
+- **Privacy:** the "Private profile" `Switch` with a Save button and a success `Alert` "Settings saved". For the root account it's on and disabled, described "The root account is always private".
+- **Password:** the old change-password form (Old, New, Repeat password). On success the user logs in again.
+- **Dashboard** (`MenuRail` on the left, each item a sub-path):
+  - **Users** (`/settings/dashboard/users`, Admin and Root): `Table` of every user (`DELETED` included) with a search (username and names), Status, and a role `Select` plus Save per row. Only rows and roles the rules allow are editable. `Pagination` with rows per page 10 / 20 / 50, starting at 20.
+  - **Audit logs** (`/settings/dashboard/audit-logs`): `Table` (when, actor, actor's role then, action, target, details), filters for action and actor, the same `Pagination`.
+- Role rules for the Users list: a role changes only roles below it, to a role below it (so only Root makes or changes Admins); nobody changes their own role; Root's role never changes; no one can be given `ROOT`. A `DELETED` user's role can be changed like anyone's.
 
 ### 5. Post editor
 - Writes new posts.
@@ -278,6 +295,24 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
   - Moderators can't see Admin logs.
   - Admins can't see Root logs.
   - Users can't see any logs.
+- Also logged: logins, failed logins (with the username tried) and logouts.
+- "Its own role" is the actor's role **at the time** of the action (stored on each entry).
+- Failed logins have no actor; Admin and Root see them, whether or not the username exists.
+- Each entry keeps the changed fields' values before and after (never passwords or image bytes; for images, their type).
+- Table (drafted by the AI, approved by me; created on the database by the AI on 2026-12-17 and in `schema.sql`):
+
+```sql
+audit_logs
+  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY
+  created_at  DATETIME(3) NOT NULL
+  actor_id    INT UNSIGNED NULL  → users.id (ON DELETE RESTRICT); NULL for a failed login
+  actor_role  ENUM('USER','MODERATOR','ADMIN','ROOT') NULL   -- role at the time
+  action      VARCHAR(50) NOT NULL
+  target_id   INT UNSIGNED NULL  → users.id (ON DELETE RESTRICT); the user acted on
+  details     JSON NULL          -- { before, after } of changed fields; for a failed login { username }
+```
+
+- Actions: `auth.login`, `auth.login_failed`, `auth.logout`, `account.profile.update`, `account.privacy.update`, `account.password.update`, `account.avatar.update`, `account.avatar.delete`, `account.cover.update`, `account.cover.delete`, `users.role.update`.
 
 ## Profile images
 

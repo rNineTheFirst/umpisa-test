@@ -1,0 +1,42 @@
+// The Dashboard's menu on the left and its page. Starting values, to be tuned.
+.ump-dashboard {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--r9-space-6);
+}
+
+.ump-dashboard__page {
+  display: grid;
+  gap: var(--r9-space-4);
+  min-width: 0;
+}
+
+// Narrow screens (below ninesync's md breakpoint): the menu above the page.
+@media (width <= 899.98px) {
+  .ump-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// The filters above a table, in a row that wraps.
+.ump-dashboard__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--r9-space-4);
+}
+
+// A role Select and its Save button in one table cell.
+.ump-dashboard__role {
+  display: flex;
+  align-items: end;
+  gap: var(--r9-space-2);
+}
+
+.ump-dashboard__details {
+  margin: 0;
+  font-family: var(--r9-font-mono);
+  font-size: var(--r9-font-size-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
