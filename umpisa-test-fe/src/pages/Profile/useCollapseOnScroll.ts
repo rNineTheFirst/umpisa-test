@@ -12,6 +12,8 @@ import { useLayoutEffect, type RefObject } from "react";
  * - `data-collapsing` while `--p` is above 0.
  * - `margin-bottom`: what the banner has lost in height, so the page below
  *   doesn't move up while it shrinks, and the page keeps its length.
+ * - `--ump-banner-height` on its parent: the banner's height now, so things
+ *   below it (the profile's tabs) can stick right under it.
  * And on each `[data-collapse]` part inside it, `--h`: the natural height of
  * its first child, which the styles shrink to 0 as `--p` goes to 1.
  *
@@ -36,7 +38,9 @@ export function useCollapseOnScroll(
       banner.style.setProperty("--p", String(progress));
       banner.toggleAttribute("data-collapsing", progress > 0);
       // Reading the height here makes the browser lay out once per frame.
-      banner.style.marginBottom = `${expanded - banner.offsetHeight}px`;
+      const height = banner.offsetHeight;
+      banner.style.marginBottom = `${expanded - height}px`;
+      banner.parentElement?.style.setProperty("--ump-banner-height", `${height}px`);
     };
 
     const update = () => {
@@ -73,6 +77,7 @@ export function useCollapseOnScroll(
     window.addEventListener("resize", onScroll);
 
     return () => {
+      banner.parentElement?.style.removeProperty("--ump-banner-height");
       observer.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);

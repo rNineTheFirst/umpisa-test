@@ -1,0 +1,69 @@
+// The post page and its comments. Starting values, to be tuned.
+.ump-post,
+.ump-comments {
+  display: grid;
+  gap: var(--r9-space-4);
+}
+
+.ump-post__head,
+.ump-comment__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--r9-space-2);
+}
+
+.ump-post__author,
+.ump-comment__author {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--r9-space-2);
+  color: inherit;
+  text-decoration: none;
+
+  &:hover span {
+    text-decoration: underline;
+  }
+}
+
+// Plain text: line breaks as written.
+.ump-post__body,
+.ump-comment__body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ump-post__footer,
+.ump-comment__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--r9-space-3);
+}
+
+.ump-post__actions {
+  display: inline-flex;
+  gap: var(--r9-space-1);
+  margin-left: auto;
+}
+
+.ump-comments {
+  padding-top: var(--r9-space-6);
+  border-top: 1px solid var(--r9-line);
+}
+
+.ump-comments__list {
+  display: grid;
+  gap: var(--r9-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ump-comment {
+  display: grid;
+  gap: var(--r9-space-2);
+  padding: var(--r9-space-3);
+  border: 1px solid var(--r9-line);
+}

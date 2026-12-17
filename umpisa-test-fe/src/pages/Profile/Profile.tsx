@@ -1,21 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Alert, Avatar, Button, EmptyState, Skeleton, Tabs, Text } from "@rnine/ninesync";
+import { Alert, Avatar, Button, EmptyState, Skeleton, Text } from "@rnine/ninesync";
 import { useAuth } from "../../context/auth/useAuth";
 import { getErrorMessage } from "../../modules/common/helpers";
 import { getProfile, mediaUrl, type Profile as ProfileData, type ProfileResult } from "../../modules/users/api";
 import RoleBadge from "../../components/RoleBadge/RoleBadge";
 import { useCollapseOnScroll } from "./useCollapseOnScroll";
+import ProfileTabs from "./ProfileTabs";
 import "./Profile.scss";
-
-/** What each tab shows until posts, comments and reactions exist. */
-const EMPTY_TAB = <EmptyState title="Nope, nothing is here... yet." />;
-
-const TABS = [
-  { id: "posts", label: "Posts", content: EMPTY_TAB },
-  { id: "comments", label: "Comments", content: EMPTY_TAB },
-  { id: "reactions", label: "Reactions", content: EMPTY_TAB },
-];
 
 /** The result of one load, with which load it was (username and who's logged in). */
 type Loaded = { key: string; result: ProfileResult } | { key: string; error: string };
@@ -65,7 +57,7 @@ const Profile = () => {
   return (
     <>
       <ProfileBanner profile={loaded.result.profile} />
-      <Tabs items={TABS} label="Profile activity" />
+      <ProfileTabs username={loaded.result.profile.username} viewerKey={String(user?.id ?? "")} />
     </>
   );
 };

@@ -8,6 +8,8 @@ import "./main.scss";
 import { Login } from "./pages/Login";
 import Feed from "./pages/Feed/Feed";
 import Profile from "./pages/Profile/Profile";
+import Post from "./pages/Post/Post";
+import EditPost from "./pages/Post/EditPost";
 import Settings from "./pages/Settings/Settings";
 import ProfileSettings from "./pages/Settings/Profile/ProfileSettings";
 import PrivacySettings from "./pages/Settings/Privacy/PrivacySettings";
@@ -31,7 +33,10 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/" element={<Feed />} />
               {/* Open to logged-out visitors too: the API decides from the profile's visibility. */}
               <Route path="/profile/:username" element={<Profile />} />
+              {/* Open to logged-out visitors too: private authors' posts need a login (the API decides). */}
+              <Route path="/posts/:id" element={<Post />} />
               <Route element={<RequireAuth />}>
+                <Route path="/posts/:id/edit" element={<EditPost />} />
                 {/* Each tab is a sub-path; Settings sends /settings and locked tabs to the first one the user can open. */}
                 <Route path="/settings" element={<Settings />}>
                   <Route path="profile" element={<ProfileSettings />} />

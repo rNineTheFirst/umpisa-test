@@ -62,6 +62,75 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   CONSTRAINT fk_audit_logs_target FOREIGN KEY (target_id) REFERENCES users (id) ON DELETE RESTRICT
 );
 
+-- Posts, comments, reactions and shares (feed step, 2026-12-17). Posts and
+-- comments are soft-deleted (deleted_at); deleted ones are hidden everywhere.
+CREATE TABLE IF NOT EXISTS posts (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  author_id   INT UNSIGNED NOT NULL,
+  title       VARCHAR(200) NOT NULL,
+  body        MEDIUMTEXT   NOT NULL,             -- plain text, up to 50,000 characters (checked by the API)
+  created_at  DATETIME(3)  NOT NULL,
+  updated_at  DATETIME(3)  NULL,
+  deleted_at  DATETIME(3)  NULL,
+  INDEX idx_posts_created_at (created_at),
+  CONSTRAINT fk_posts_author FOREIGN KEY (author_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+-- A flat list per post.
+CREATE TABLE IF NOT EXISTS comments (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  post_id     INT UNSIGNED NOT NULL,
+  author_id   INT UNSIGNED NOT NULL,
+  body        TEXT         NOT NULL,             -- up to 2,000 characters (checked by the API)
+  created_at  DATETIME(3)  NOT NULL,
+  updated_at  DATETIME(3)  NULL,
+  deleted_at  DATETIME(3)  NULL,
+  INDEX idx_comments_post (post_id, created_at),
+  CONSTRAINT fk_comments_post FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_comments_author FOREIGN KEY (author_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+-- One reaction per user per post: LAUGH 😂, LIKE 👍, HEART ❤️, SAD 😢, WOW 😮, CLAP 👏.
+CREATE TABLE IF NOT EXISTS post_reactions (
+  post_id     INT UNSIGNED NOT NULL,
+  user_id     INT UNSIGNED NOT NULL,
+  reaction    ENUM('LAUGH', 'LIKE', 'HEART', 'SAD', 'WOW', 'CLAP') NOT NULL,
+  created_at  DATETIME(3)  NOT NULL,
+  PRIMARY KEY (post_id, user_id),
+  CONSTRAINT fk_post_reactions_post FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_post_reactions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+-- One reaction per user per comment.
+CREATE TABLE IF NOT EXISTS comment_reactions (
+  comment_id  INT UNSIGNED NOT NULL,
+  user_id     INT UNSIGNED NOT NULL,
+  reaction    ENUM('LAUGH', 'LIKE', 'HEART', 'SAD', 'WOW', 'CLAP') NOT NULL,
+  created_at  DATETIME(3)  NOT NULL,
+  PRIMARY KEY (comment_id, user_id),
+  CONSTRAINT fk_comment_reactions_comment FOREIGN KEY (comment_id) REFERENCES comments (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_comment_reactions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+-- One row per click on Share (a "copy"). The token goes in the copied link (?share=).
+CREATE TABLE IF NOT EXISTS shares (
+  token       CHAR(22)     PRIMARY KEY,          -- random, base64url
+  post_id     INT UNSIGNED NOT NULL,
+  sharer_id   INT UNSIGNED NULL,                 -- NULL when shared while logged out
+  created_at  DATETIME(3)  NOT NULL,
+  INDEX idx_shares_post (post_id),
+  CONSTRAINT fk_shares_post FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_shares_sharer FOREIGN KEY (sharer_id) REFERENCES users (id) ON DELETE RESTRICT
+);
+
+-- One row per counted visit of a shared link (once per browser, remembered by the frontend).
+CREATE TABLE IF NOT EXISTS share_visits (
+  id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  token       CHAR(22)     NOT NULL,
+  visited_at  DATETIME(3)  NOT NULL,
+  CONSTRAINT fk_share_visits_share FOREIGN KEY (token) REFERENCES shares (token) ON DELETE RESTRICT
+);
+
 -- Added 2026-12-17 (profile step), for a users table created before then.
 -- Already run on the app's database; running it again fails with "Duplicate column name".
 -- ALTER TABLE users

@@ -1,0 +1,8 @@
+// Virtual rows are absolutely placed; the gap between rows is padding inside each row.
+.ump-infinite-list__row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding-bottom: var(--r9-space-4);
+}

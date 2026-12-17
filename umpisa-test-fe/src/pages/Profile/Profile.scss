@@ -76,3 +76,45 @@ $avatar-collapsed: 40px;
     margin: 0;
   }
 }
+
+// Rows in the Comments and Reactions tabs.
+.ump-profile-row {
+  display: grid;
+  gap: var(--r9-space-1);
+  padding: var(--r9-space-3);
+  border: 1px solid var(--r9-line);
+
+  p {
+    margin: 0;
+  }
+}
+
+.ump-profile-row--reaction {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--r9-space-3);
+}
+
+.ump-profile-row__emoji {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+// A comment, cut at 3 lines.
+.ump-profile-row__clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+// The tab bar sticks right under the banner (whose height, collapsing or not,
+// comes from useCollapseOnScroll), above the rows scrolling beneath it.
+.ump-profile-tabs [role="tablist"] {
+  position: sticky;
+  top: var(--ump-banner-height, 0px);
+  z-index: calc(var(--r9-z-sticky) - 1);
+  background: var(--r9-bg);
+}

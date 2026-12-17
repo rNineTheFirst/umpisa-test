@@ -4,6 +4,7 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { AccountModule } from './modules/account/account.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { DatabaseModule } from './modules/database/database.module.js';
+import { PostsModule } from './modules/posts/posts.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     AccountModule,
     UsersModule,
+    PostsModule,
   ],
 })
 export class AppModule {}

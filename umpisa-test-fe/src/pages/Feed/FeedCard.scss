@@ -1,0 +1,72 @@
+// A post as a card: the feed and a profile's Posts tab. Starting values, to be tuned.
+.ump-feed-card {
+  display: grid;
+  gap: var(--r9-space-2);
+  padding: var(--r9-space-4);
+  background: var(--r9-surface-raised);
+  border: 1px solid var(--r9-line);
+}
+
+.ump-feed-card__author {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--r9-space-2);
+}
+
+.ump-feed-card__author-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--r9-space-2);
+  color: inherit;
+  text-decoration: none;
+
+  &:hover span {
+    text-decoration: underline;
+  }
+}
+
+.ump-feed-card__title {
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  h2 {
+    margin: 0;
+  }
+}
+
+// The excerpt, cut at 3 lines.
+.ump-feed-card__excerpt {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.ump-feed-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--r9-space-2);
+}
+
+.ump-feed-card__actions {
+  display: inline-flex;
+  gap: var(--r9-space-1);
+}
+
+// The reaction picker with the comment and share counts beside it.
+.ump-feed-card__stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--r9-space-3);
+}

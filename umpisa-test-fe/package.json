@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@rnine/ninesync": "0.10.0",
+    "@tanstack/react-virtual": "^3.15.2",
     "axios": "^1.22.0",
     "lucide-react": "1.61.0",
     "react": "^19.3.1",

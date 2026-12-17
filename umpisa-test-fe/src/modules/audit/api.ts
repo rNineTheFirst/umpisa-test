@@ -14,6 +14,17 @@ export const AUDIT_ACTIONS = [
   "account.cover.update",
   "account.cover.delete",
   "users.role.update",
+  "post.create",
+  "post.update",
+  "post.delete",
+  "comment.create",
+  "comment.update",
+  "comment.delete",
+  "post_reaction.set",
+  "post_reaction.delete",
+  "comment_reaction.set",
+  "comment_reaction.delete",
+  "share.create",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

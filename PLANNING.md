@@ -45,6 +45,17 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | `DELETE` | `/api/account/avatar`, `/api/account/cover` | Logged in, not `TEMP` | nothing | `204`; removes the image (nothing logged when there was none) |
 | `GET` | `/api/users` | Admin and Root, not `TEMP` | query `search?`, `page?`, `pageSize?` (10, 20 or 50; default 20) | `{ items: [{ id, username, displayName, role, userStatus }], total }`; everyone, `DELETED` included, by username; `search` matches part of the username or any name |
 | `PATCH` | `/api/users/:id/role` | Admin and Root, not `TEMP` | `{ role }` (`USER`, `MODERATOR` or `ADMIN`; never `ROOT`) | `204`; `403` for your own role, Root's role, a user not below you, or a role not below yours; `400` for the role they already have |
+| `GET` | `/api/posts` | Anyone; private authors' posts only for logged-in users | query `sort?` (`trending`, the default, or `newest`), `offset?`, `asOf?` (the first page's time) | `{ asOf, items }`, 20 public posts per page: `{ id, title, excerpt (first 500 characters), createdAt, updatedAt, author, counts { reactions, comments, shares }, canEdit, canDelete }` |
+| `GET` | `/api/users/:username/posts`, `/comments`, `/reactions` | Same as the profile (`401` private when logged out, `404` unknown or `DELETED`) | query `offset?` (and `asOf?` for posts) | 20 per page, newest first: posts as feed items; comments `{ id, body, createdAt, updatedAt, post { id, title } }`; reactions `{ kind, reaction, createdAt, post { id, title }, commentId }` |
+| `GET` | `/api/posts/:id` | Anyone; a private author's post needs a login | nothing | `{ id, title, body, createdAt, updatedAt, author, reactions (count per kind), myReaction, counts { comments, shares }, canEdit, canDelete }`; `401` private, `404` missing or deleted |
+| `POST` / `PATCH` / `DELETE` | `/api/posts`, `/api/posts/:id` | Logged in, not `TEMP`; edit: own only; delete: own, or by role | `{ title, body }` | create returns `{ id }`; delete is a soft delete |
+| `GET` / `POST` | `/api/posts/:id/comments` | Read: anyone who can see the post; write: logged in, not `TEMP` | query `offset?` / `{ body }` | `{ total, items }` 20 per page, oldest first / `{ id }` |
+| `PATCH` / `DELETE` | `/api/comments/:id` | Own only / own, or by role | `{ body }` | `204`; soft delete |
+| `PUT` / `DELETE` | `/api/posts/:id/reaction`, `/api/comments/:id/reaction` | Logged in, not `TEMP` | `{ reaction }` | `204`; sets, changes or removes your reaction |
+| `GET` | `/api/posts/:id/reactions`, `/api/comments/:id/reactions` | Anyone who can see it | nothing | `[{ userId, username, displayName, reaction, canDelete }]` |
+| `DELETE` | `/api/posts/:id/reactions/:userId`, `/api/comments/:id/reactions/:userId` | Yours, or Moderator and up by role | nothing | `204` |
+| `POST` | `/api/posts/:id/shares` | Anyone (logged out too) | nothing | `{ token }` for the copied link's `?share=`; counts a copy |
+| `POST` | `/api/shares/:token/visits` | Anyone | nothing | `204`; counts a visit (the frontend sends it once per browser) |
 | `GET` | `/api/audit-logs` | Moderator and up, not `TEMP` | query `action?`, `actor?` (part of the username), `page?`, `pageSize?` | `{ items: [{ id, createdAt, actor, actorRole, action, target, details }], total }`, newest first, only the entries the viewer may see |
 | `GET` | `/api/users/:username` | Anyone (`@Authenticate({ optional: true })`); a private profile needs a logged-in user | nothing | `{ id, username, displayName, role, bio, isPrivate, hasAvatar, hasCover }`; `401` `This profile is private` for a private profile when not logged in; `404` `Profile not found` for an unknown or `DELETED` user |
 | `GET` | `/api/users/:username/avatar` | Same as the profile | nothing | The image bytes with the stored MIME type as `Content-Type`; same `401`/`404` as the profile; `404` `No image` when not set |
@@ -54,7 +65,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - First step (login): `POST /api/auth/login`, `GET /api/auth/me` and `PATCH /api/account/password`. `POST /api/auth/logout` was added with the navigation.
 - Ports: frontend `3000`, backend `3001` (`API_PORT` in `umpisa-test-be/.env`).
 - Env variable names are grouped by prefix: `DB_` for the database (including the tunnel and the Root script), `API_` for the backend server, and `VITE_` (required by Vite) for the frontend.
-  - Backend: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET`, `DB_ROOT_TEMP_PASSWORD`, `API_PORT`, `API_FE_ORIGIN`.
+  - Backend: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET`, `DB_ROOT_TEMP_PASSWORD`, `API_PORT`, `API_FE_ORIGIN`, `API_TREND_W_LIKES`, `API_TREND_W_COMMENTS`, `API_TREND_W_SHARES`, `API_TREND_GRAVITY`.
   - Frontend: `VITE_API_URL`.
 - NestJS modules: `DatabaseModule` (mysql2 connection pool), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`), `UsersModule` (`/api/users`, profiles and the Users dashboard), `AuditModule` (`/api/audit-logs`, and writing entries), `RolesModule` (role levels from the `roles` table).
 - The API loads `.env` with `@nestjs/config`.
@@ -96,6 +107,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
   - Log out first asks in a ninesync `Modal` (added in ninesync 0.10.0): title "Log out?", body "Are you sure you want to log out?", buttons Cancel (ghost) and Log out (primary); the backdrop, Escape and the × button also cancel. On Log out the dialog closes at once and the menu's `Progress` shows.
   - Log out calls `POST /api/auth/logout`, clears the shared user and goes to `/`. If it fails, a danger `Alert` with the error shows above the page.
 - `/settings`: see Screens, 4. Settings.
+- The page always keeps room for its scrollbar (`scrollbar-gutter: stable` on `html`, in `main.scss`), so the layout doesn't shift when the scrollbar appears.
 - Theme toggle: ninesync's `MoodToggle` as it is (Auto, which follows the system, Light, Dark), fixed in the top-right corner on every page. It remembers the choice in the browser (localStorage and a cookie), not in the user's account.
 - A logged-in user who opens `/login` is redirected to `/`. `/login` waits for the first `GET /api/auth/me` (a ninesync `Skeleton` meanwhile), so the form doesn't flash before the redirect.
 - `/settings` is guarded by `src/components/RequireAuth/RequireAuth.tsx` (a layout route inside `AppNav`): logged-out users are redirected to `/`. It also waits for the first `/me`, with a `Skeleton`.
@@ -226,6 +238,10 @@ Rules:
 - **Reactions:** 😂 👍 ❤️ 😢 😮 👏
   - One reaction per user per post.
   - One reaction per user per comment.
+- **Shares** (added 2026-12-17): Share copies the post's address with `?share=<token>` to the clipboard. Each click creates a token (a "copy"); opening a link with a token counts a "visit", once per browser (remembered in localStorage). Logged-out visitors can share too.
+- Deleting a post or comment is a soft delete (`deleted_at`); deleted ones are hidden everywhere. Posts and comments of `DELETED` users are hidden too.
+- Who can delete: your own; from Moderator up, content whose author's role is at or below yours (by `roles.level`), so Moderators can't delete Admins' or Root's, and Admins can't delete Root's. The same for reactions.
+- Tables (drafted by the AI, approved by me; created on the database by the AI on 2026-12-17, empty, and in `schema.sql`): `posts` (title up to 200, body up to 50,000 characters), `comments` (up to 2,000), `post_reactions`, `comment_reactions` (`LAUGH`, `LIKE`, `HEART`, `SAD`, `WOW`, `CLAP`), `shares` (token, post, sharer or NULL), `share_visits`.
 
 ## Visibility
 
@@ -235,7 +251,7 @@ Rules:
 - Public profiles and posts can be seen by anyone, logged in or not.
 - Private profiles and posts:
   - can be seen only by logged-in users, including through a direct link
-  - never appear in the feed (newest or trending).
+  - ~~never appear in the feed (newest or trending).~~ Changed 2026-12-17: never appear in the feed for logged-out visitors; logged-in users see them in the feed (this includes the root account's posts).
 
 ---
 
@@ -245,10 +261,19 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
 
 ### 1. Feed
 - Sorted by **newest** or **trending**.
-- **Deferred:** the trending formula.
+- ~~**Deferred:** the trending formula.~~ Decided 2026-12-17: `score = (likes * w_likes + comments * w_comments + shares * w_shares) / (age_hours + 2) ^ gravity`.
+  - likes = all reactions on the post; shares = copies + visits.
+  - Weights in the backend `.env`: `API_TREND_W_LIKES=1`, `API_TREND_W_COMMENTS=2`, `API_TREND_W_SHARES=3`, `API_TREND_GRAVITY=1.8` (values suggested by the AI at my request: gravity is the value commonly cited for Hacker News's formula, not checked against a source; the weights are the AI's own, by effort per action).
+- Built 2026-12-17 at `/`: ninesync `Tabs` Trending (the default, `/`) then Fresh (renamed from Newest; the sort value stays `newest`, `?sort=newest`), with an expanding "Write a post…" field above the tabs (Title, Body, Post / Cancel) for logged-in, non-`TEMP` users.
+- Infinite scroll with virtualization (`@tanstack/react-virtual`, window scrolling): 20 posts per request, 5 rows rendered beyond the visible ones, and the next page loads when 5 unseen rows are left. Every page uses the first page's time (`asOf`), so new posts don't shift the pages.
+- Each card: author avatar and name (to their profile), date, title (to the post), a 3-line excerpt, reaction / comment / share counts, Share, and Edit / Delete when allowed (Delete asks first in a `Modal`).
+  - Changed 2026-12-17: the reaction count is replaced by the same reaction picker as the post page, so posts can be reacted to from the feed and from a profile's Posts tab (clicking the counts shows who reacted). Feed items now also carry `reactions` (count per kind) and `myReaction`.
+- Dates: relative under 12 hours ("3h ago"), then absolute; the full date in a tooltip.
 
 ### 2. Post page
 - One blog post per page.
+- Built 2026-12-17 at `/posts/:id`: the post, its reactions, Share, Edit / Delete when allowed, and the comments (a form to add one, the list oldest first, 20 at a time with Load more, inline editing, Delete asks first).
+- Reactions (a custom component): each emoji that has reactions with its count (click to see who reacted; Moderators and up can delete reactions there, by role); a trigger showing your reaction, or a random emoji that cycles quickly through the emojis on hover; hovering, clicking or Enter opens the picker; picking reacts and closes it; picking your own again removes it.
 
 ### 3. Profile
 - Any user can visit other users' profiles (subject to the visibility rules above).
@@ -263,7 +288,11 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
   - `lucide-react` 1.61.0 (pinned, the version `@rnine/core` uses) added to the frontend.
   - Sizes (cover height, avatar sizes) are starting values, to be tuned after seeing it.
 - **Name:** each user picks the format on the Settings page (`users.name_format`): `FULL` "First Middle Last", `DEFAULT` "First Last" (the default), `COMPACT` "First L.". The API builds the `displayName`.
-- **Tabs:** Posts, Comments, Reactions. Each shows `Nope, nothing is here... yet.` until those features exist.
+- **Tabs:** Posts, Comments, Reactions. Each shows `Nope, nothing is here... yet.` while it has nothing.
+  - Filled 2026-12-17, newest first, each a virtualized infinite list like the feed (20 at a time, 5-row buffer).
+  - Posts: the same cards as the feed. Comments: the comment (3-line clamp), its date and "on <post title>" linking to the post. Reactions: the emoji, "Reacted to <post title>" or "Reacted to a comment on <post title>", and the date.
+  - Comments and reactions on posts the viewer couldn't open (private authors, viewer logged out) are left out.
+  - The tab bar sticks right under the banner while scrolling (at the banner's current height, as it collapses).
 
 ### 4. Settings
 - Edit everything shown on the profile, except the role.
@@ -287,6 +316,7 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
 - Writes new posts.
 - Edits existing posts, with the fields filled in.
 - A plain text editor for now.
+- Built 2026-12-17: new posts are written in the feed's expanding field (no `/posts/new`); `/posts/:id/edit` edits your own post.
 
 ## Audit logs
 
@@ -312,7 +342,7 @@ audit_logs
   details     JSON NULL          -- { before, after } of changed fields; for a failed login { username }
 ```
 
-- Actions: `auth.login`, `auth.login_failed`, `auth.logout`, `account.profile.update`, `account.privacy.update`, `account.password.update`, `account.avatar.update`, `account.avatar.delete`, `account.cover.update`, `account.cover.delete`, `users.role.update`.
+- Actions: `auth.login`, `auth.login_failed`, `auth.logout`, `account.profile.update`, `account.privacy.update`, `account.password.update`, `account.avatar.update`, `account.avatar.delete`, `account.cover.update`, `account.cover.delete`, `users.role.update`, `post.create`, `post.update`, `post.delete`, `comment.create`, `comment.update`, `comment.delete`, `post_reaction.set`, `post_reaction.delete`, `comment_reaction.set`, `comment_reaction.delete`, `share.create` (logged-out shares have no actor: Admin and Root see them, like failed logins). For posts and comments, `target_id` is the content's author, and the post/comment ids are in `details`.
 
 ## Profile images
 

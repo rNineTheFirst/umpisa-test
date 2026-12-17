@@ -1,2 +1,7 @@
 @use '@rnine/ninesync/fonts.css';
 @use '@rnine/ninesync/styles.css';
+
+// Always keep room for the page scrollbar, so the layout doesn't shift when it appears.
+html {
+  scrollbar-gutter: stable;
+}
