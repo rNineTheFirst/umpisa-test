@@ -21,8 +21,9 @@ createRoot(document.getElementById("root")!).render(
           <Routes>
             <Route element={<AppNav />}>
               <Route path="/" element={<Feed />} />
+              {/* Open to logged-out visitors too: the API decides from the profile's visibility. */}
+              <Route path="/profile/:username" element={<Profile />} />
               <Route element={<RequireAuth />}>
-                <Route path="/profile" element={<Profile />} />
                 <Route path="/settings" element={<Settings />} />
               </Route>
             </Route>

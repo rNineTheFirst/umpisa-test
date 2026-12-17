@@ -7,9 +7,10 @@ import {
   Patch,
 } from '@nestjs/common';
 import { CurrentUser, PasswordHasher, SignInService } from '@nestjs/authentication';
-import type { AuthUser } from '../auth/auth-user.js';
+import { isRootAccount, type AuthUser } from '../auth/auth-user.js';
 import { UsersRepository } from '../auth/users.repository.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 @Controller('account')
 export class AccountController {
@@ -18,6 +19,16 @@ export class AccountController {
     private readonly passwordHasher: PasswordHasher,
     private readonly signInService: SignInService,
   ) {}
+
+  /** PATCH /api/account/profile: the profile settings. For now only `isPrivate`. The root account can't be made public. */
+  @Patch('profile')
+  @HttpCode(204)
+  async updateProfile(@CurrentUser() user: AuthUser, @Body() body: UpdateProfileDto) {
+    if (isRootAccount(user.username) && !body.isPrivate) {
+      throw new ForbiddenException('The root account is always private');
+    }
+    await this.users.updatePrivacy(user.id, body.isPrivate);
+  }
 
   /** PATCH /api/account/password. Open to TEMP users too. */
   @Patch('password')

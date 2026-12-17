@@ -1,6 +1,7 @@
-// Creates the Root account (role ROOT, status TEMP) with the temporary password in
+// Creates the Root account (role ROOT, status TEMP, private) with the temporary password in
 // DB_ROOT_TEMP_PASSWORD. If Root already exists, asks before resetting it
-// (password and status) and ending all of its sessions.
+// (password, status and private) and ending all of its sessions.
+// The root account is always private; the API also enforces that.
 // Needs the tunnel open (npm run db:tunnel) and the tables created (db/schema.sql).
 import { createInterface } from 'node:readline/promises';
 import { PasswordHasher } from '@nestjs/authentication';
@@ -37,15 +38,15 @@ try {
 
   if (rows.length === 0) {
     await db.execute(
-      `INSERT INTO users (username, password, role, user_status, f_name, l_name)
-       VALUES (?, ?, ?, 'TEMP', ?, ?)`,
+      `INSERT INTO users (username, password, role, user_status, f_name, l_name, is_private)
+       VALUES (?, ?, ?, 'TEMP', ?, ?, TRUE)`,
       [ROOT.username, hash, ROOT.role, ROOT.f_name, ROOT.l_name],
     );
     console.log(`db-root: created "${ROOT.username}" with the temporary password from .env`);
   } else {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const answer = await rl.question(
-      `db-root: "${ROOT.username}" already exists. Reset its password to DB_ROOT_TEMP_PASSWORD and its status to TEMP? (y/N) `,
+      `db-root: "${ROOT.username}" already exists. Reset its password to DB_ROOT_TEMP_PASSWORD, its status to TEMP and make it private? (y/N) `,
     );
     rl.close();
 
@@ -53,10 +54,10 @@ try {
       const rootId = rows[0].id as number;
       await db.beginTransaction();
       try {
-        await db.execute("UPDATE users SET password = ?, user_status = 'TEMP' WHERE id = ?", [
-          hash,
-          rootId,
-        ]);
+        await db.execute(
+          "UPDATE users SET password = ?, user_status = 'TEMP', is_private = TRUE WHERE id = ?",
+          [hash, rootId],
+        );
         await db.execute('DELETE FROM sessions WHERE user_id = ?', [rootId]);
         await db.commit();
       } catch (error) {

@@ -42,6 +42,19 @@ export async function logout() {
   await api.post("/auth/logout");
 }
 
+/** The account created by `npm run db:root`: always private (the API refuses to make it public). */
+export const ROOT_USERNAME = "root";
+
+/** What PATCH /api/account/profile takes. Only privacy for now. */
+export interface ProfileSettings {
+  isPrivate: boolean;
+}
+
+/** PATCH /api/account/profile: 403 when the root account asks to be public. */
+export async function updateProfile(settings: ProfileSettings) {
+  await api.patch("/account/profile", settings);
+}
+
 /** PATCH /api/account/password: also ends all of the user's sessions. */
 export async function changePassword(currentPassword: string, newPassword: string) {
   await api.patch("/account/password", { currentPassword, newPassword });

@@ -1,5 +1,7 @@
 -- Creates the app's tables in the umpisa database, and the starting roles.
 -- Run by hand. Safe to run again: existing tables, data and role levels are kept.
+-- Columns added after a table exists are not added by CREATE TABLE IF NOT EXISTS:
+-- see the ALTER TABLE statements at the end of this file.
 
 -- Each role's level decides who outranks whom. Levels can be changed; two roles can't share one.
 CREATE TABLE IF NOT EXISTS roles (
@@ -23,8 +25,12 @@ CREATE TABLE IF NOT EXISTS users (
   f_name        VARCHAR(100) NOT NULL,
   m_name        VARCHAR(100) NULL,
   l_name        VARCHAR(100) NOT NULL,
+  name_format   ENUM('FULL', 'DEFAULT', 'COMPACT') NOT NULL DEFAULT 'DEFAULT',  -- how the profile shows the name
   bio           TEXT NULL,
   profile_media MEDIUMBLOB NULL,
+  profile_media_type VARCHAR(100) NULL,       -- MIME type of profile_media, e.g. image/png
+  cover_media   MEDIUMBLOB NULL,              -- profile banner image
+  cover_media_type VARCHAR(100) NULL,         -- MIME type of cover_media
   is_private    BOOLEAN NOT NULL DEFAULT FALSE,
   CONSTRAINT fk_users_role FOREIGN KEY (role) REFERENCES roles (role) ON DELETE RESTRICT
 );
@@ -40,3 +46,11 @@ CREATE TABLE IF NOT EXISTS sessions (
   metadata       JSON NULL,
   CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
 );
+
+-- Added 2026-12-17 (profile step), for a users table created before then.
+-- Already run on the app's database; running it again fails with "Duplicate column name".
+-- ALTER TABLE users
+--   ADD COLUMN name_format ENUM('FULL', 'DEFAULT', 'COMPACT') NOT NULL DEFAULT 'DEFAULT' AFTER l_name,
+--   ADD COLUMN profile_media_type VARCHAR(100) NULL AFTER profile_media,
+--   ADD COLUMN cover_media MEDIUMBLOB NULL AFTER profile_media_type,
+--   ADD COLUMN cover_media_type VARCHAR(100) NULL AFTER cover_media;

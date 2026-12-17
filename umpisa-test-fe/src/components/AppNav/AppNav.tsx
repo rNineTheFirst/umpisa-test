@@ -7,10 +7,9 @@ import { getErrorMessage } from "../../modules/common/helpers";
 import TempBanner from "../TempBanner/TempBanner";
 import "./AppNav.scss";
 
-/** Where each nav item goes. */
+/** Where each nav item goes. Profile goes to the logged-in user's own /profile/:username. */
 const PATHS: Record<string, string> = {
   feed: "/",
-  profile: "/profile",
   settings: "/settings",
   login: "/login",
 };
@@ -22,6 +21,7 @@ const PATHS: Record<string, string> = {
  * Logged out: Feed, a divider, Log in. Profile and Settings, with the divider
  * above them, slide up under Feed on log out and back down on log in.
  * Below 900px (ninesync's md breakpoint) the menu sits above the page.
+ * Profile is active on any /profile/:username page, not only the user's own.
  */
 const AppNav = () => {
   const navigate = useNavigate();
@@ -37,9 +37,15 @@ const AppNav = () => {
     { key: "settings", label: "Settings" },
   ];
   const endItems = user ? [{ key: "logout", label: "Log out" }] : [{ key: "login", label: "Log in" }];
-  const activeKey = Object.keys(PATHS).find((key) => PATHS[key] === pathname) ?? null;
+  const activeKey = pathname.startsWith("/profile/")
+    ? "profile"
+    : (Object.keys(PATHS).find((key) => PATHS[key] === pathname) ?? null);
 
   const handleSelect = async (key: string) => {
+    if (key === "profile") {
+      if (user) navigate(`/profile/${encodeURIComponent(user.username)}`);
+      return;
+    }
     if (key !== "logout") {
       navigate(PATHS[key]);
       return;

@@ -1,0 +1,78 @@
+// The profile banner. `--p` (0 expanded, 1 collapsed) comes from
+// useCollapseOnScroll and follows the scroll position, so there are no
+// transitions here. Starting values, to be tuned:
+$cover-height: 160px;
+$avatar-expanded: 96px;
+$avatar-collapsed: 40px;
+
+.ump-profile-banner {
+  --p: 0;
+
+  position: sticky;
+  top: 0;
+  z-index: var(--r9-z-sticky);
+  background: var(--r9-surface-raised);
+  border: 1px solid var(--r9-line);
+}
+
+// A part that shrinks from its natural height (`--h`, measured) to 0 and fades.
+// Until `--h` is set the calc is invalid, so the height is auto.
+.ump-profile-banner__collapse {
+  height: calc(var(--h) * (1 - var(--p)));
+  opacity: calc(1 - var(--p));
+}
+
+// Clipped only while collapsing, so the role tooltip isn't cut off when expanded.
+.ump-profile-banner[data-collapsing] .ump-profile-banner__collapse {
+  overflow: hidden;
+}
+
+// No cover image: the card's own background shows.
+.ump-profile-banner__cover-box {
+  height: $cover-height;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.ump-profile-banner__body {
+  padding: var(--r9-space-4);
+}
+
+.ump-profile-banner__main {
+  display: flex;
+  align-items: center;
+  gap: var(--r9-space-4);
+}
+
+// Overrides Avatar's own --size (two classes beat its one), shrinking with the scroll.
+.ump-profile-banner .ump-profile-banner__avatar {
+  --size: calc(#{$avatar-expanded} - #{$avatar-expanded - $avatar-collapsed} * var(--p));
+}
+
+.ump-profile-banner__ident {
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.ump-profile-banner__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--r9-space-2);
+  padding-top: var(--r9-space-1);
+}
+
+.ump-profile-banner__bio {
+  padding-top: var(--r9-space-4);
+
+  p {
+    margin: 0;
+  }
+}

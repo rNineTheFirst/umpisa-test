@@ -40,6 +40,10 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | `POST` | `/api/auth/logout` | Logged in | nothing | `204`; ends this browser's session (`signInService.signOut()`) |
 | `GET` | `/api/auth/me` | Logged in, including `TEMP` users | nothing | `{ id, username, role, user_status, f_name, m_name, l_name, bio, is_private }`; `401` if not logged in |
 | `PATCH` | `/api/account/password` | Logged in, including `TEMP` users | `{ currentPassword, newPassword }` | `204`; hashes and saves the new password, sets `user_status` to `NORMAL`, ends all of the user's sessions (`signInService.signOutEverywhere(userId)`) |
+| `PATCH` | `/api/account/profile` | Logged in | `{ isPrivate }` (required boolean, for now the only field) | `204`; saves the profile settings; `403` `The root account is always private` when the root account sends `isPrivate: false` |
+| `GET` | `/api/users/:username` | Anyone (`@Authenticate({ optional: true })`); a private profile needs a logged-in user | nothing | `{ id, username, displayName, role, bio, isPrivate, hasAvatar, hasCover }`; `401` `This profile is private` for a private profile when not logged in; `404` `Profile not found` for an unknown or `DELETED` user |
+| `GET` | `/api/users/:username/avatar` | Same as the profile | nothing | The image bytes with the stored MIME type as `Content-Type`; same `401`/`404` as the profile; `404` `No image` when not set |
+| `GET` | `/api/users/:username/cover` | Same as the profile | nothing | As `/avatar`, for the cover image |
 
 - Order of work: the HTTP requests first, then models if needed.
 - First step (login): `POST /api/auth/login`, `GET /api/auth/me` and `PATCH /api/account/password`. `POST /api/auth/logout` was added with the navigation.
@@ -47,7 +51,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - Env variable names are grouped by prefix: `DB_` for the database (including the tunnel and the Root script), `API_` for the backend server, and `VITE_` (required by Vite) for the frontend.
   - Backend: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_TUNNEL_CLIENT_ID`, `DB_TUNNEL_CLIENT_SECRET`, `DB_ROOT_TEMP_PASSWORD`, `API_PORT`, `API_FE_ORIGIN`.
   - Frontend: `VITE_API_URL`.
-- NestJS modules: `DatabaseModule` (mysql2 connection pool), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`).
+- NestJS modules: `DatabaseModule` (mysql2 connection pool), `AuthModule` (session store, cookie provider, `/api/auth`), `AccountModule` (`/api/account`), `UsersModule` (`/api/users`, profiles).
 - The API loads `.env` with `@nestjs/config`.
 - Session lifetimes: the `@nestjs/authentication` defaults (7 days absolute, 1 day idle).
 - The frontend reaches the API through CORS:
@@ -56,7 +60,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - CSRF protection is on: `app.enableCsrfProtection()` with the frontend's origin as a trusted origin.
 - Request bodies are validated with Nest's `ValidationPipe` and DTO classes (`class-validator`, `class-transformer`), with `whitelist` and `forbidNonWhitelisted` on and `transform` off.
 - Routes get `/api` from `app.setGlobalPrefix('api')`; controllers use `@Controller('auth')` and `@Controller('account')`.
-- Module folders: `src/modules/<module>` (`database`, `auth`, `account`). The starter sample (`AppController`, `AppService`, their spec and the e2e test) is removed.
+- Module folders: `src/modules/<module>` (`database`, `auth`, `account`, `users`). The starter sample (`AppController`, `AppService`, their spec and the e2e test) is removed.
 - Responses and errors:
   - `role` in responses is the role name only (`ROOT`, …). `is_private` is sent as `true`/`false`.
   - Login: `401` with `Invalid username or password` for a wrong username, a wrong password, or a `DELETED` user.
@@ -67,6 +71,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - `npm test` and `npm run test:e2e` fail with "No test files found" until tests are written; left that way on purpose.
 - Field rules:
   - Login: `username` a non-empty string, at most 50 characters; `password` a non-empty string, at most 4096 UTF-8 bytes (`PasswordHasher`'s limit).
+  - Profile settings: `isPrivate` a required boolean (made optional when more fields are added).
   - Password change: `currentPassword` as login's `password`; `newPassword` at least 8 characters and at most 4096 UTF-8 bytes, and different from `currentPassword`.
 - Until 2026-12-16 I wrote the code with the AI guiding. From then on, see "How the work is done" at the top.
 
@@ -78,15 +83,15 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 - Change password (`/change-password`): Old, New and Repeat password are always shown. New and Repeat must match (`Passwords do not match`, checked in the browser). Errors show in the form's error alert. On success the user is sent to `/login`, which shows `Password changed. Log in with your new password.`
 - Feed (`/`): one line from `const [isLoggedIn, setIsLoggedIn] = useState(false)`, updated during render from the shared user: `Logged in as <username>` or `Not logged in`.
 - `TEMP` banner: `src/components/TempBanner/TempBanner.tsx`, ninesync `Banner` (tone warning, title `You are using a temporary password`, action `Change password` to `/change-password`).
-- Navigation: `src/components/AppNav/AppNav.tsx`, a layout route around `/`, `/profile` and `/settings` (not `/login` or `/change-password`).
+- Navigation: `src/components/AppNav/AppNav.tsx`, a layout route around `/`, `/profile/:username` and `/settings` (not `/login` or `/change-password`).
   - Laid out after rnine.dev, not with `AppShell` (I don't want a collapsing menu): the `Wordmark` "Genesees" (a word play on Genesis and Sees) fixed in the top-left corner; the menu fixed in place, in a centred group with the page to its right. Below 900px (ninesync's md breakpoint) the menu sits above the page.
   - ninesync `MenuRail` + `Divider` + a second `MenuRail`. Logged in: Feed, Profile, Settings | Log out. Logged out: Feed | Log in.
   - A `Divider` between Feed and Profile/Settings. Profile, Settings and that divider slide up under Feed on log out and back down on log in (custom CSS in `AppNav.scss`; ninesync has no animation for this). They are a separate `MenuRail`, so they're numbered 01, 02.
 - Login button while sending: `Logging in...`.
   - Log out calls `POST /api/auth/logout`, clears the shared user and goes to `/`. If it fails, a danger `Alert` with the error shows above the page.
-- `/profile` and `/settings` are one-line placeholder pages for now.
+- `/settings`: for now only a `Switch` "Private profile" in a `Form`, saved with a Save button (`Saving...` while sending), then a success `Alert` "Settings saved"; errors in the form's error alert. For the root account the switch is on and disabled, with the description "The root account is always private".
 - A logged-in user who opens `/login` is redirected to `/`. `/login` waits for the first `GET /api/auth/me` (a ninesync `Skeleton` meanwhile), so the form doesn't flash before the redirect.
-- `/profile` and `/settings` are guarded by `src/components/RequireAuth/RequireAuth.tsx` (a layout route inside `AppNav`): logged-out users are redirected to `/`. It also waits for the first `/me`, with a `Skeleton`.
+- `/settings` is guarded by `src/components/RequireAuth/RequireAuth.tsx` (a layout route inside `AppNav`): logged-out users are redirected to `/`. It also waits for the first `/me`, with a `Skeleton`.
 - Loading indicators:
   - First page load: a thin animated bar across the top of the window, in plain CSS in `index.html`, until React replaces it.
   - First `GET /api/auth/me`: the menu column and the page area show a ninesync `Skeleton` until it answers (no logged-out menu shown first).
@@ -138,8 +143,12 @@ users
   f_name        VARCHAR(100) NOT NULL
   m_name        VARCHAR(100) NULL
   l_name        VARCHAR(100) NOT NULL
+  name_format   ENUM('FULL','DEFAULT','COMPACT') NOT NULL DEFAULT 'DEFAULT'   -- added 2026-12-17
   bio           TEXT NULL
   profile_media MEDIUMBLOB NULL
+  profile_media_type VARCHAR(100) NULL       -- added 2026-12-17: MIME type of profile_media
+  cover_media   MEDIUMBLOB NULL              -- added 2026-12-17: profile banner image
+  cover_media_type VARCHAR(100) NULL         -- added 2026-12-17: MIME type of cover_media
   is_private    BOOLEAN NOT NULL DEFAULT FALSE
 
 sessions                                     -- shape from @nestjs/authentication's SessionRecord
@@ -236,8 +245,18 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
 
 ### 3. Profile
 - Any user can visit other users' profiles (subject to the visibility rules above).
-- **Left, 25% of width:** profile image (or a default image), name, bio, role.
-- **Right, 75% of width:** tabs for the user's posts, comments and reactions.
+- ~~**Left, 25% of width:** profile image (or a default image), name, bio, role.~~ ~~**Right, 75% of width:** tabs for the user's posts, comments and reactions.~~ Changed 2026-12-17 to the layout below.
+- Address: `/profile/:username`. There is no `/profile` on its own; the menu's Profile item goes to the logged-in user's own address, and is shown as active on any profile.
+- **The root account** (username `root`, the account `npm run db:root` creates; not every `ROOT`-role user) **is always private**: its `is_private` is set to true (done on the database 2026-12-17; `db:root` sets it when creating or resetting Root), and the API also treats it as private whatever the column says. Settings shows its switch on and disabled, and the API refuses to make it public (`403`).
+- Open to logged-out visitors (no `RequireAuth`): the API answers `401` for a private profile when not logged in, and `404` for an unknown or `DELETED` user. The page shows a ninesync `EmptyState` for each: `This profile is private` / `Log in to see it` with a Log in button, and `Profile not found`.
+- **Banner card** on top, with the tabs below it:
+  - Cover image (`cover_media`, or the card's plain background when not set), avatar (`profile_media`, or ninesync `Avatar`'s initials when not set), name, `@username`, role badge, bio.
+  - Collapses on scroll down to the avatar and name, following the scroll position (not one animation), and sticks to the top of the window. Built with a JS scroll listener (one update per animation frame) that sets a 0 to 1 progress variable for the styles (`useCollapseOnScroll.ts`). With reduced motion it still follows the scroll.
+  - Role badge: an icon-only ninesync `Tag` with a lucide-react icon (Moderator: `Gavel`, Admin: `Shield`, Root: `Crown`), and the role's name in a `Tooltip` on hover. No badge for `USER`. Kept despite `Tooltip`'s docs (a focusable trigger; essential information not only in the tooltip): keyboard users don't get the tooltip.
+  - `lucide-react` 1.61.0 (pinned, the version `@rnine/core` uses) added to the frontend.
+  - Sizes (cover height, avatar sizes) are starting values, to be tuned after seeing it.
+- **Name:** each user picks the format on the Settings page (`users.name_format`): `FULL` "First Middle Last", `DEFAULT` "First Last" (the default), `COMPACT` "First L.". The API builds the `displayName`.
+- **Tabs:** Posts, Comments, Reactions. Each shows `Nope, nothing is here... yet.` until those features exist.
 
 ### 4. Settings
 - Edit everything shown on the profile, except the role.
@@ -264,6 +283,10 @@ Login comes in addition to these. It's a route at `/login` that users go to; log
 
 - Stored in MySQL as a `MEDIUMBLOB`.
 - Maximum upload: **10 MB**.
+- A cover image (`cover_media`, for the profile banner) is stored the same way, with the same limit.
+- Each image's MIME type is stored next to it (`profile_media_type`, `cover_media_type`, `VARCHAR(100)`), filled on upload; which types are allowed is checked on upload.
+- The frontend loads each image from its own endpoint (`/api/users/:username/avatar`, `/cover`), only when the profile says it's set (`hasAvatar`, `hasCover`).
+- The four new columns were added to the existing table by the AI with `ALTER TABLE` on 2026-12-17, at my request; `schema.sql` has them for fresh setups.
 
 ---
 

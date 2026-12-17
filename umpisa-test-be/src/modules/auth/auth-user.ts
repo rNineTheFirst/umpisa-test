@@ -1,6 +1,12 @@
 export type Role = 'USER' | 'MODERATOR' | 'ADMIN' | 'ROOT';
 export type UserStatus = 'TEMP' | 'NORMAL' | 'DELETED';
 
+/** The account created by `npm run db:root`. It is always private, whatever `is_private` says. */
+export const ROOT_USERNAME = 'root';
+
+/** Whether a user is the root account (by username, not by role). */
+export const isRootAccount = (username: string) => username === ROOT_USERNAME;
+
 /** The logged-in user, as `@CurrentUser()` gives it. Never holds the password hash. */
 export interface AuthUser {
   id: number;
