@@ -2,3 +2,7 @@
 # AI use is disclosed in AI_DISCLOSURE.md.
 AI_PROMPT_LOG.md
 .claude/
+
+# Monorepo: root dependencies and Turborepo's local cache
+node_modules/
+.turbo

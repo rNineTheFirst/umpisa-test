@@ -26,6 +26,7 @@ Decisions made so far for the exam app. Items marked **Deferred** are not decide
 | Database | MySQL 8.4, hosted on my server (see Database) |
 | Tests | Vitest in both apps |
 | Containers | Frontend and backend only. The database is not run in Docker. |
+| Monorepo | npm workspaces + Turborepo (`turbo` 2.11.16), set up by the AI with full control while I was away (2026-12-17). Root `npm install` installs both apps; root `npm run dev` runs both (`turbo run dev`). One `package-lock.json` at the root. |
 
 - **MySQL client library:** `mysql2`.
 

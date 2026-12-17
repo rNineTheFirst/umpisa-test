@@ -27,18 +27,16 @@ docker compose up --build
 
 **Prerequisites:** Node.js <!-- TODO: minimum version --> (developed on v26.3.0), npm.
 
-```bash
-# 1. API
-cd umpisa-test-be
-npm install
-# cp .env.example .env    # TODO: only if the API needs env vars
-npm run start:dev         # http://localhost:3000
+The repo is an npm-workspaces monorepo run with Turborepo. Both commands run from the repo root.
 
-# 2. Frontend (in a second terminal)
-cd umpisa-test-fe
-npm install
-npm run dev               # http://localhost:5173
+```bash
+npm install    # installs both apps (one lockfile at the root)
+npm run dev    # starts both: frontend http://localhost:3000, API http://localhost:3001 (with the DB tunnel)
 ```
+
+The API needs `umpisa-test-be/.env` (see `umpisa-test-be/.env.sample`) and the frontend `umpisa-test-fe/.env` (see `umpisa-test-fe/.env.sample`).
+
+Other root commands: `npm run build`, `npm run lint`, `npm test` (each runs the script of the same name in both apps).
 
 ### Demo login
 
